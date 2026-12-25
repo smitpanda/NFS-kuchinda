@@ -1,6 +1,9 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { createContactShadowTexture } from './textures.js';
 import { VEHICLES } from './vehicles.js';
+
+const gltfLoader = new GLTFLoader();
 
 /**
  * Helper: extrudes a 2D side-profile THREE.Shape into a smooth beveled 3D hull
@@ -199,9 +202,49 @@ function addHeadlights(group, v, headlightMat, drlMat) {
       oval.position.set(sx * spread, noseH + 0.07, fz - 0.16);
       oval.rotation.x = 0.35;
       group.add(oval);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.018, 6, 14), drlMat);
-      ring.position.set(sx * spread, noseH + 0.08, fz - 0.06);
-      group.add(ring);
+      // Iconic Porsche 4-point LED DRL matrix
+      for (const px of [-0.055, 0.055]) {
+        for (const py of [-0.038, 0.038]) {
+          const dot = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.024, 0.04), drlMat);
+          dot.position.set(sx * spread + px, noseH + 0.08 + py, fz + 0.03);
+          group.add(dot);
+        }
+      }
+    }
+    return;
+  }
+
+  if (d.headlightType === 'c_clamp') {
+    // Mahindra Scorpio-N signature C-shaped front LED DRLs
+    for (const sx of [-1, 1]) {
+      const top = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.045, 0.09), drlMat);
+      top.position.set(sx * spread, noseH + 0.09, fz - 0.02);
+      group.add(top);
+      const side = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.22, 0.09), drlMat);
+      side.position.set(sx * (spread + 0.17), noseH - 0.01, fz - 0.02);
+      group.add(side);
+      const bot = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, 0.09), drlMat);
+      bot.position.set(sx * (spread + 0.05), noseH - 0.11, fz - 0.02);
+      group.add(bot);
+      const pod = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.10, 0.09), headlightMat);
+      pod.position.set(sx * spread, noseH - 0.01, fz - 0.01);
+      group.add(pod);
+    }
+    return;
+  }
+
+  if (d.headlightType === 'triple_drl') {
+    // Maruti Suzuki Baleno 3-element LED DRL headlamp cluster
+    for (const sx of [-1, 1]) {
+      const housing = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.11, 0.10), headlightMat);
+      housing.position.set(sx * spread, noseH + 0.03, fz - 0.04);
+      housing.rotation.y = sx * 0.18;
+      group.add(housing);
+      for (let k = -1; k <= 1; k++) {
+        const el = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.032, 0.05), drlMat);
+        el.position.set(sx * spread + k * 0.11, noseH - 0.035, fz + 0.02);
+        group.add(el);
+      }
     }
     return;
   }
@@ -336,6 +379,43 @@ function addTaillights(group, v, tailMat, brakeMat) {
       const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.42, 0.09), tailMat);
       pillar.position.set(sx * (d.width * 0.41), ty + 0.14, tz + 0.02);
       group.add(pillar);
+    }
+  } else if (d.taillightType === 'z_connect') {
+    // Hyundai i20 N-Line Z-shaped connected rear LED tail lamps
+    const centerBar = new THREE.Mesh(new THREE.BoxGeometry(d.width * 0.68, 0.042, 0.07), tailMat);
+    centerBar.position.set(0, ty, tz);
+    group.add(centerBar);
+    for (const sx of [-1, 1]) {
+      const diag = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.048, 0.09), tailMat);
+      diag.position.set(sx * spread, ty + 0.02, tz - 0.005);
+      diag.rotation.z = sx * 0.55;
+      group.add(diag);
+      const bot = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.045, 0.09), tailMat);
+      bot.position.set(sx * (spread + 0.04), ty - 0.06, tz - 0.005);
+      group.add(bot);
+    }
+  } else if (d.taillightType === 'c_sweep') {
+    // Maruti Suzuki Baleno swept C-shaped rear LED lamps
+    for (const sx of [-1, 1]) {
+      const top = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.048, 0.09), tailMat);
+      top.position.set(sx * spread, ty + 0.05, tz);
+      group.add(top);
+      const outer = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.15, 0.10), tailMat);
+      outer.position.set(sx * (spread + 0.16), ty - 0.01, tz + 0.02);
+      group.add(outer);
+      const bot = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.045, 0.09), tailMat);
+      bot.position.set(sx * (spread + 0.02), ty - 0.06, tz);
+      group.add(bot);
+    }
+  } else if (d.taillightType === 'l_blade') {
+    // BMW M4 crisp L-shaped rear LED signature
+    for (const sx of [-1, 1]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.06, 0.09), tailMat);
+      bar.position.set(sx * spread, ty - 0.02, tz);
+      group.add(bar);
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.15, 0.09), tailMat);
+      leg.position.set(sx * (spread + 0.22), ty + 0.04, tz + 0.02);
+      group.add(leg);
     }
   } else {
     for (const sx of [-1, 1]) {
@@ -626,7 +706,8 @@ function addSignatureDetails(group, v, paintMat, carbonMat, chromeMat) {
 /**
  * Main factory: builds a sculpted, clearcoat-metallic multi-part 3D car for any roster profile.
  */
-export function buildSportsCar(vehicle = VEHICLES[0], paintOverride = null) {
+export function buildSportsCar(vehicle = VEHICLES[0], paintOverride = null, options = {}) {
+  const isRival = !!options.isRival;
   const d = vehicle.dims;
   const root = new THREE.Group();
   const bodyTilt = new THREE.Group();
@@ -640,6 +721,9 @@ export function buildSportsCar(vehicle = VEHICLES[0], paintOverride = null) {
     roughness: 0.16,
     clearcoat: 1.0,
     clearcoatRoughness: 0.05,
+    sheen: 0.35,
+    sheenRoughness: 0.35,
+    sheenColor: paintColor.clone().lerp(new THREE.Color(0xffffff), 0.5),
     envMapIntensity: 1.45,
     reflectivity: 1.0,
   });
@@ -756,23 +840,23 @@ export function buildSportsCar(vehicle = VEHICLES[0], paintOverride = null) {
   // Sculpted wheel arch flares tucked seamlessly inside fenders (no hood protrusion!)
   const wellMat = new THREE.MeshBasicMaterial({ color: 0x050608 });
   const isSuv = vehicle.class === 'suv' || vehicle.class === 'ev_suv';
-  const archR = d.wheelRadius + (isSuv ? 0.048 : 0.028);
-  const archTube = isSuv ? 0.056 : 0.038;
-  const archGeo = new THREE.TorusGeometry(archR, archTube, 10, 22, Math.PI * 0.86);
-  const wellGeo = new THREE.CylinderGeometry(d.wheelRadius + 0.025, d.wheelRadius + 0.025, d.wheelWidth + 0.12, 18);
+  const archR = d.wheelRadius + (isSuv ? 0.044 : 0.018);
+  const archTube = isSuv ? 0.052 : 0.032;
+  const archGeo = new THREE.TorusGeometry(archR, archTube, 10, 22, Math.PI * 0.84);
+  const wellGeo = new THREE.CylinderGeometry(d.wheelRadius + 0.008, d.wheelRadius + 0.008, d.wheelWidth + 0.1, 18);
   wellGeo.rotateZ(Math.PI / 2);
 
   for (const sx of [-1, 1]) {
     for (const sz of [d.wheelbaseHalf, -d.wheelbaseHalf]) {
       const arch = new THREE.Mesh(archGeo, isSuv ? carbonMat : paintMat);
       arch.rotation.y = Math.PI / 2;
-      arch.rotation.z = Math.PI * 0.07;
-      arch.scale.set(1, isSuv ? 1.0 : 0.88, 1);
-      arch.position.set(sx * (d.trackHalf - 0.055), d.wheelRadius - 0.015, sz);
+      arch.rotation.z = Math.PI * 0.08;
+      arch.scale.set(1, isSuv ? 1.0 : 0.82, 1);
+      arch.position.set(sx * (d.trackHalf - 0.06), d.wheelRadius - (isSuv ? 0.015 : 0.032), sz);
       bodyTilt.add(arch);
 
       const well = new THREE.Mesh(wellGeo, wellMat);
-      well.position.set(sx * (d.trackHalf - 0.10), d.wheelRadius + 0.01, sz);
+      well.position.set(sx * (d.trackHalf - 0.11), d.wheelRadius - 0.01, sz);
       bodyTilt.add(well);
     }
   }
@@ -824,25 +908,29 @@ export function buildSportsCar(vehicle = VEHICLES[0], paintOverride = null) {
   plate.position.set(0, d.groundClearance + d.bodyHeight * 0.48, -d.length * 0.5 - 0.015);
   bodyTilt.add(plate);
 
-  // Dynamic headlight SpotLights + low road-kissing rear tail glow (zero glass hotspot!)
-  const headSpotL = new THREE.SpotLight(0xe8f4ff, 68, 100, 0.52, 0.65, 1.3);
-  headSpotL.position.set(-d.width * 0.33, belt * 0.85, d.length * 0.44);
-  headSpotL.target.position.set(-0.5, -0.6, 26);
-  bodyTilt.add(headSpotL, headSpotL.target);
+  // Dynamic headlight SpotLights + low road-kissing rear tail glow (player car only for silky 60 FPS & zero glare!)
+  let headSpotL = null;
+  let headSpotR = null;
+  let nosLight = null;
+  if (!isRival) {
+    headSpotL = new THREE.SpotLight(0xe8f4ff, 68, 100, 0.52, 0.65, 1.3);
+    headSpotL.position.set(-d.width * 0.33, belt * 0.85, d.length * 0.44);
+    headSpotL.target.position.set(-0.5, -0.6, 26);
+    bodyTilt.add(headSpotL, headSpotL.target);
 
-  const headSpotR = new THREE.SpotLight(0xe8f4ff, 68, 100, 0.52, 0.65, 1.3);
-  headSpotR.position.set(d.width * 0.33, belt * 0.85, d.length * 0.44);
-  headSpotR.target.position.set(0.5, -0.6, 26);
-  bodyTilt.add(headSpotR, headSpotR.target);
+    headSpotR = new THREE.SpotLight(0xe8f4ff, 68, 100, 0.52, 0.65, 1.3);
+    headSpotR.position.set(d.width * 0.33, belt * 0.85, d.length * 0.44);
+    headSpotR.target.position.set(0.5, -0.6, 26);
+    bodyTilt.add(headSpotR, headSpotR.target);
 
-  const tailGlow = new THREE.PointLight(0xff1e32, 2.5, 13, 1.8);
+    nosLight = new THREE.PointLight(0x00e5ff, 0, 18, 1.6);
+    nosLight.position.set(0, 0.48, -d.length * 0.5 - 1.25);
+    bodyTilt.add(nosLight);
+  }
+
+  const tailGlow = new THREE.PointLight(0xff1e32, isRival ? 1.4 : 2.5, isRival ? 9 : 13, 1.8);
   tailGlow.position.set(0, 0.44, -d.length * 0.5 - 0.92);
   bodyTilt.add(tailGlow);
-
-  // Asphalt 8-style electric cyan NOS thruster light kissing the wet asphalt!
-  const nosLight = new THREE.PointLight(0x00e5ff, 0, 18, 1.6);
-  nosLight.position.set(0, 0.48, -d.length * 0.5 - 1.25);
-  bodyTilt.add(nosLight);
 
   // ---------------- 4. MULTI-SPOKE ALLOY WHEELS + ROTORS + CALIPERS ----------------
   const wheelCoords = [
@@ -915,6 +1003,29 @@ export function buildSportsCar(vehicle = VEHICLES[0], paintOverride = null) {
 
   function setPaintColor(hex) {
     paintMat.color.set(hex);
+    paintMat.sheenColor.set(hex).lerp(new THREE.Color(0xffffff), 0.5);
+  }
+
+  // Optional .glb override loader (if /models/<id>.glb exists in public/models/)
+  if (vehicle.id && typeof window !== 'undefined' && window.__NFS_ENABLE_GLB_MODELS__) {
+    gltfLoader.load(
+      `/models/${vehicle.id}.glb`,
+      (gltf) => {
+        const model = gltf.scene;
+        const box = new THREE.Box3().setFromObject(model);
+        const size = box.getSize(new THREE.Vector3());
+        if (size.z > 0.1) {
+          const s = d.length / size.z;
+          model.scale.setScalar(s);
+          box.setFromObject(model);
+          model.position.y -= box.min.y;
+          bodyTilt.clear();
+          bodyTilt.add(model);
+        }
+      },
+      undefined,
+      () => {}
+    );
   }
 
   function updateVisuals({ speed, steerAngle, isBraking, isNos, pitch, roll, dt, isDay }) {
@@ -929,10 +1040,10 @@ export function buildSportsCar(vehicle = VEHICLES[0], paintOverride = null) {
     tailLightMat.emissiveIntensity = isBraking ? 3.8 : 2.1;
     tailGlow.intensity = isBraking ? 5.2 : isDay ? 0.8 : 2.5;
 
-    headSpotL.intensity = isDay ? 8 : 68;
-    headSpotR.intensity = isDay ? 8 : 68;
-    headlightMat.emissiveIntensity = isDay ? 1.2 : 3.3;
-    nosLight.intensity = isNos ? (isDay ? 6 : 16) : 0;
+    if (headSpotL) headSpotL.intensity = isDay ? 8 : 68;
+    if (headSpotR) headSpotR.intensity = isDay ? 8 : 68;
+    headlightMat.emissiveIntensity = isDay ? 1.2 : isRival ? 2.2 : 3.3;
+    if (nosLight) nosLight.intensity = isNos ? (isDay ? 6 : 16) : 0;
 
     const flicker = 0.85 + Math.random() * 0.45;
     for (let i = 0; i < nosFlames.length; i++) {

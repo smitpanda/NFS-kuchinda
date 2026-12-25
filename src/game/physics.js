@@ -88,6 +88,15 @@ export class CarPhysics {
     this.resetToStart();
   }
 
+  setTrack(track) {
+    this.track = track;
+    this.resetToStart();
+  }
+
+  grantNos(amount) {
+    this.nos = Math.min(1.0, this.nos + amount);
+  }
+
   setVehicleProfile(vehicle) {
     if (!vehicle?.physics) return;
     this.profile = { ...vehicle.physics };
@@ -97,8 +106,8 @@ export class CarPhysics {
 
   resetToStart() {
     const sf = this.track.startFrame;
-    // Place just behind start line on pole grid
-    const startPos = sf.pos.clone().addScaledVector(sf.tan, -14).addScaledVector(sf.right, -2.25);
+    // Pole rear-left grid spot cleanly behind start line (4-car 2x2 pack)
+    const startPos = sf.pos.clone().addScaledVector(sf.tan, -14.5).addScaledVector(sf.right, -3.4);
     this.body.position.set(startPos.x, startPos.y + 0.05, startPos.z);
     this.body.velocity.set(0, 0, 0);
     this.body.force.set(0, 0, 0);
@@ -136,11 +145,24 @@ export class CarPhysics {
     const dt = Math.min(rawDt, 0.05);
     this.impactCooldown = Math.max(0, this.impactCooldown - dt);
     this.lastImpact = null;
+    this.lapCompletedFlag = false;
 
     const throttle = input.throttle ? 1 : 0;
     const brake = input.brake ? 1 : 0;
     const handbrake = !!input.handbrake;
-    const steerInput = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+    const steerInput = THREE.MathUtils.clamp(
+      (input.left ? 1 : 0) - (input.right ? 1 : 0) + (input.gyroSteer || 0),
+      -1,
+      1
+    );
+
+    if (input.frozen) {
+      this.speedMs = 0;
+      this.speedKmh = 0;
+      this.rpmNorm = THREE.MathUtils.lerp(this.rpmNorm, throttle ? 0.72 : 0.16, 1 - Math.exp(-8 * dt));
+      this._syncOrientation();
+      return;
+    }
 
     if ((throttle || input.nos) && !this.hasStarted) {
       this.hasStarted = true;
@@ -352,6 +374,7 @@ export class CarPhysics {
       this.currentLapMs = 0;
       this.lap += 1;
       this.passedHalfway = false;
+      this.lapCompletedFlag = true;
     }
     this.lastT = t;
   }

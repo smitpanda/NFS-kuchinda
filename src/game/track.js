@@ -16,58 +16,279 @@ export const HALF_ROAD = ROAD_WIDTH * 0.5;
 export const GUARDRAIL_OFFSET = HALF_ROAD + 1.05;
 const SAMPLES = 720;
 
-const CONTROL_POINTS = [
-  // Shri Annapurna Straight (heading -Z)
-  new THREE.Vector3(0, 0.0, 20),
-  new THREE.Vector3(0, 0.0, -90),
-  new THREE.Vector3(0, 0.0, -210),
-
-  // Main Market Sweepers (wide flowing S-curves + Kuchinda Bus Stop)
-  new THREE.Vector3(18, 0.4, -318),
-  new THREE.Vector3(98, 1.4, -412),
-  new THREE.Vector3(215, 2.4, -445),
-  new THREE.Vector3(345, 2.8, -398),
-  new THREE.Vector3(468, 3.8, -438),
-  new THREE.Vector3(580, 6.2, -412),
-  new THREE.Vector3(662, 8.1, -335),
-
-  // Kharla River Bridge (flat elevated iconic straight along +Z at x=685)
-  new THREE.Vector3(685, 8.6, -235),
-  new THREE.Vector3(685, 8.6, -110),
-  new THREE.Vector3(685, 8.6, 15),
-  new THREE.Vector3(685, 8.6, 135),
-
-  // Kuchinda Forest Hairpins (flowing dusk drift bends with glowing chevrons)
-  new THREE.Vector3(668, 7.0, 248),
-  new THREE.Vector3(605, 4.4, 342),
-  new THREE.Vector3(498, 3.2, 368),
-  new THREE.Vector3(412, 4.6, 286),
-  new THREE.Vector3(315, 6.0, 260),
-  new THREE.Vector3(236, 4.6, 358),
-  new THREE.Vector3(148, 2.0, 430),
-  new THREE.Vector3(52, 0.4, 392),
-
-  // Biju Expressway Drag Straight (250+ KM/H NOS pull back to Finish Line)
-  new THREE.Vector3(8, 0.0, 305),
-  new THREE.Vector3(0, 0.0, 195),
-  new THREE.Vector3(0, 0.0, 105),
+export const TRACKS = [
+  {
+    id: 'kuchinda-town',
+    name: 'Kuchinda Town & Shri Annapurna',
+    shortName: 'KUCHINDA TOWN',
+    subtitle: 'Pancha Mukhi Chawk · Mandir Chawk · DHA · Jail',
+    lengthLabel: '2.9 KM',
+    accent: '#00e5ff',
+    mood: 'town',
+    fogDensity: 0.0016,
+    points: [
+      new THREE.Vector3(0, 0.0, 20),
+      new THREE.Vector3(0, 0.0, -90),
+      new THREE.Vector3(0, 0.0, -210),
+      new THREE.Vector3(18, 0.4, -318),
+      new THREE.Vector3(98, 1.4, -412),
+      new THREE.Vector3(215, 2.4, -445),
+      new THREE.Vector3(345, 2.8, -398),
+      new THREE.Vector3(468, 3.8, -438),
+      new THREE.Vector3(580, 6.2, -412),
+      new THREE.Vector3(662, 8.1, -335),
+      new THREE.Vector3(685, 8.6, -235),
+      new THREE.Vector3(685, 8.6, -110),
+      new THREE.Vector3(685, 8.6, 15),
+      new THREE.Vector3(685, 8.6, 135),
+      new THREE.Vector3(668, 7.0, 248),
+      new THREE.Vector3(605, 4.4, 342),
+      new THREE.Vector3(498, 3.2, 368),
+      new THREE.Vector3(412, 4.6, 286),
+      new THREE.Vector3(315, 6.0, 260),
+      new THREE.Vector3(236, 4.6, 358),
+      new THREE.Vector3(148, 2.0, 430),
+      new THREE.Vector3(52, 0.4, 392),
+      new THREE.Vector3(8, 0.0, 305),
+      new THREE.Vector3(0, 0.0, 195),
+      new THREE.Vector3(0, 0.0, 105),
+    ],
+    sectors: [
+      { start: 0.0, end: 0.14, name: 'SHRI ANNAPURNA STRAIGHT' },
+      { start: 0.14, end: 0.25, name: 'PANCHA MUKHI CHAWK' },
+      { start: 0.25, end: 0.37, name: 'MANDIR CHAWK · BUS STOP' },
+      { start: 0.37, end: 0.54, name: 'KHARLA RIVER BRIDGE' },
+      { start: 0.54, end: 0.67, name: 'KUCHINDA DHA' },
+      { start: 0.67, end: 0.80, name: 'KUCHINDA JAIL' },
+      { start: 0.80, end: 0.97, name: 'BIJU EXPRESSWAY' },
+      { start: 0.97, end: 1.01, name: 'SHRI ANNAPURNA STRAIGHT' },
+    ],
+    landmarks: [
+      { t: 0.17, title: 'PANCHA MUKHI CHAWK', subtitle: 'KUCHINDA TOWN CENTER', color: '#ff8c1a' },
+      { t: 0.30, title: 'MANDIR CHAWK', subtitle: 'MAIN MARKET SWEEPERS', color: '#facc15' },
+      { t: 0.58, title: 'KUCHINDA DHA', subtitle: 'FOREST APPROACH ZONE', color: '#22c55e' },
+      { t: 0.72, title: 'KUCHINDA JAIL', subtitle: 'HAIRPIN EXIT SECTOR', color: '#ff2e4c' },
+    ],
+    water: { x: 685, y: -1.2, z: -55, w: 520, d: 320 },
+    pylons: [{ x: 685, y: 8.6, z: -165 }, { x: 685, y: 8.6, z: 45 }],
+    busStopT: 0.24,
+    cityRanges: [[0, 0.36], [0.90, 1.0]],
+    forestRanges: [[0.54, 0.84]],
+    bridgeRanges: [[0.38, 0.53]],
+    dualLampRanges: [[0.0, 0.14], [0.39, 0.52], [0.80, 1.0]],
+  },
+  {
+    id: 'kharla-bridge',
+    name: 'Kharla River Bridge',
+    shortName: 'KHARLA BRIDGE',
+    subtitle: 'Elevated cable-stayed river crossing',
+    lengthLabel: '2.3 KM',
+    accent: '#38bdf8',
+    mood: 'bridge',
+    fogDensity: 0.00145,
+    points: [
+      new THREE.Vector3(0, 9.2, 160),
+      new THREE.Vector3(0, 9.2, 20),
+      new THREE.Vector3(0, 9.2, -130),
+      new THREE.Vector3(0, 9.2, -280),
+      new THREE.Vector3(24, 7.6, -405),
+      new THREE.Vector3(120, 4.0, -490),
+      new THREE.Vector3(260, 2.5, -505),
+      new THREE.Vector3(385, 3.0, -420),
+      new THREE.Vector3(440, 4.2, -270),
+      new THREE.Vector3(445, 5.5, -90),
+      new THREE.Vector3(435, 6.2, 95),
+      new THREE.Vector3(385, 4.5, 255),
+      new THREE.Vector3(270, 3.0, 345),
+      new THREE.Vector3(130, 3.6, 338),
+      new THREE.Vector3(32, 6.5, 275),
+    ],
+    sectors: [
+      { start: 0.0, end: 0.24, name: 'KHARLA BRIDGE MAIN SPAN' },
+      { start: 0.24, end: 0.45, name: 'NORTH RIVERBANK SWEEPER' },
+      { start: 0.45, end: 0.72, name: 'WATERFRONT BOULEVARD' },
+      { start: 0.72, end: 0.96, name: 'BRIDGE APPROACH RAMP' },
+      { start: 0.96, end: 1.01, name: 'KHARLA BRIDGE MAIN SPAN' },
+    ],
+    landmarks: [
+      { t: 0.14, title: 'KHARLA RIVER', subtitle: 'NORTH TOWER SPAN', color: '#00e5ff' },
+      { t: 0.56, title: 'RIVERFRONT RUN', subtitle: 'HIGH-SPEED SWEEPER', color: '#38bdf8' },
+    ],
+    water: { x: 0, y: -1.4, z: -60, w: 620, d: 680 },
+    pylons: [
+      { x: 0, y: 9.2, z: 40 },
+      { x: 0, y: 9.2, z: -135 },
+      { x: 0, y: 9.2, z: -265 },
+    ],
+    cityRanges: [[0.45, 0.72]],
+    forestRanges: [[0.24, 0.44]],
+    bridgeRanges: [[0.0, 0.24], [0.90, 1.0]],
+    dualLampRanges: [[0.0, 1.0]],
+  },
+  {
+    id: 'forest-hairpins',
+    name: 'Kuchinda Forest Hairpins',
+    shortName: 'FOREST',
+    subtitle: 'Misty sal forest drift switchbacks',
+    lengthLabel: '2.5 KM',
+    accent: '#22c55e',
+    mood: 'forest',
+    fogDensity: 0.0024,
+    points: [
+      new THREE.Vector3(0, 0.0, 60),
+      new THREE.Vector3(0, 0.0, -90),
+      new THREE.Vector3(0, 1.5, -240),
+      new THREE.Vector3(65, 4.0, -355),
+      new THREE.Vector3(190, 6.2, -370),
+      new THREE.Vector3(245, 7.5, -250),
+      new THREE.Vector3(205, 8.8, -110),
+      new THREE.Vector3(295, 10.0, 0),
+      new THREE.Vector3(435, 9.2, 20),
+      new THREE.Vector3(495, 6.5, -105),
+      new THREE.Vector3(480, 3.8, -265),
+      new THREE.Vector3(560, 2.0, -355),
+      new THREE.Vector3(655, 2.2, -255),
+      new THREE.Vector3(665, 3.2, -90),
+      new THREE.Vector3(650, 4.0, 95),
+      new THREE.Vector3(560, 2.6, 225),
+      new THREE.Vector3(410, 1.4, 245),
+      new THREE.Vector3(250, 0.6, 225),
+      new THREE.Vector3(105, 0.2, 200),
+      new THREE.Vector3(18, 0.0, 150),
+    ],
+    sectors: [
+      { start: 0.0, end: 0.16, name: 'TIMBER GATE STRAIGHT' },
+      { start: 0.16, end: 0.42, name: 'UPPER SAL SWITCHBACKS' },
+      { start: 0.42, end: 0.66, name: 'SHADOW CANOPY HAIRPINS' },
+      { start: 0.66, end: 0.88, name: 'OLD MILL S-BENDS' },
+      { start: 0.88, end: 1.01, name: 'TIMBER GATE STRAIGHT' },
+    ],
+    landmarks: [
+      { t: 0.28, title: 'SAL CANOPY PASS', subtitle: 'DRIFT ZONE ALPHA', color: '#22c55e' },
+      { t: 0.62, title: 'FOREST HAIRPINS', subtitle: 'HARD DRIFT ZONE', color: '#ff8c1a' },
+    ],
+    water: null,
+    pylons: [],
+    cityRanges: [],
+    forestRanges: [[0.0, 1.0]],
+    bridgeRanges: [],
+    dualLampRanges: [[0.0, 0.12], [0.90, 1.0]],
+  },
+  {
+    id: 'biju-expressway',
+    name: 'Biju Expressway Run',
+    shortName: 'EXPRESSWAY',
+    subtitle: 'Twin high-speed 300+ KM/H straights',
+    lengthLabel: '2.7 KM',
+    accent: '#ff8c1a',
+    mood: 'expressway',
+    fogDensity: 0.0014,
+    points: [
+      new THREE.Vector3(0, 0.0, 180),
+      new THREE.Vector3(0, 0.0, 0),
+      new THREE.Vector3(0, 0.0, -190),
+      new THREE.Vector3(0, 0.0, -370),
+      new THREE.Vector3(0, 0.0, -530),
+      new THREE.Vector3(45, 1.2, -665),
+      new THREE.Vector3(175, 2.0, -720),
+      new THREE.Vector3(310, 1.2, -665),
+      new THREE.Vector3(360, 0.0, -520),
+      new THREE.Vector3(360, 0.0, -330),
+      new THREE.Vector3(360, 0.0, -130),
+      new THREE.Vector3(360, 0.0, 70),
+      new THREE.Vector3(360, 0.0, 230),
+      new THREE.Vector3(305, 1.2, 360),
+      new THREE.Vector3(180, 2.0, 408),
+      new THREE.Vector3(55, 1.0, 355),
+    ],
+    sectors: [
+      { start: 0.0, end: 0.25, name: 'BIJU DRAG STRAIGHT NORTH' },
+      { start: 0.25, end: 0.44, name: 'HIGH-BANKED NORTH BOWL' },
+      { start: 0.44, end: 0.72, name: 'EXPRESSWAY RETURN PULL' },
+      { start: 0.72, end: 0.94, name: 'SOUTH APEX SWEEPER' },
+      { start: 0.94, end: 1.01, name: 'BIJU DRAG STRAIGHT NORTH' },
+    ],
+    landmarks: [
+      { t: 0.12, title: 'BIJU EXPRESSWAY', subtitle: 'TOP SPEED ZONE · 300+ KM/H', color: '#ff8c1a' },
+      { t: 0.56, title: 'OVERDRIVE STRAIGHT', subtitle: 'FULL NOS RECOMMENDED', color: '#00e5ff' },
+    ],
+    water: null,
+    pylons: [],
+    cityRanges: [[0.0, 0.22], [0.46, 0.68]],
+    forestRanges: [[0.24, 0.44], [0.70, 0.92]],
+    bridgeRanges: [],
+    dualLampRanges: [[0.0, 1.0]],
+  },
+  {
+    id: 'badrama-ghati',
+    name: 'Badrama Ghati',
+    shortName: 'BADRAMA GHATI',
+    subtitle: 'Dramatic mountain climb & dusk switchbacks',
+    lengthLabel: '2.9 KM',
+    accent: '#ff3b5c',
+    mood: 'ghati',
+    fogDensity: 0.00165,
+    points: [
+      new THREE.Vector3(0, 0.0, 40),
+      new THREE.Vector3(0, 0.8, -110),
+      new THREE.Vector3(12, 4.5, -260),
+      new THREE.Vector3(90, 10.5, -385),
+      new THREE.Vector3(235, 17.5, -420),
+      new THREE.Vector3(365, 23.0, -340),
+      new THREE.Vector3(415, 27.5, -195),
+      new THREE.Vector3(535, 31.0, -145),
+      new THREE.Vector3(655, 32.5, -235),
+      new THREE.Vector3(735, 29.0, -365),
+      new THREE.Vector3(840, 23.0, -330),
+      new THREE.Vector3(865, 16.0, -165),
+      new THREE.Vector3(800, 10.0, -5),
+      new THREE.Vector3(730, 5.5, 155),
+      new THREE.Vector3(605, 3.0, 255),
+      new THREE.Vector3(445, 5.5, 215),
+      new THREE.Vector3(295, 4.0, 265),
+      new THREE.Vector3(145, 1.8, 290),
+      new THREE.Vector3(38, 0.5, 200),
+    ],
+    sectors: [
+      { start: 0.0, end: 0.16, name: 'GHATI BASE STRAIGHT' },
+      { start: 0.16, end: 0.34, name: 'SUNSET RIDGE CLIMB' },
+      { start: 0.34, end: 0.52, name: 'BADRAMA SUMMIT CREST' },
+      { start: 0.52, end: 0.72, name: 'EAGLE DROP SWITCHBACKS' },
+      { start: 0.72, end: 0.90, name: 'VALLEY S-BENDS' },
+      { start: 0.90, end: 1.01, name: 'GHATI BASE STRAIGHT' },
+    ],
+    landmarks: [
+      { t: 0.25, title: 'BADRAMA GHATI', subtitle: 'STEEP CLIMB · ELEVATION +32M', color: '#ff3b5c' },
+      { t: 0.44, title: 'SUMMIT CREST', subtitle: 'OVERLOOK POINT · 32.5M', color: '#facc15' },
+      { t: 0.65, title: 'EAGLE DROP', subtitle: 'DOWNHILL DRIFT ZONE', color: '#ff8c1a' },
+    ],
+    water: null,
+    pylons: [],
+    cityRanges: [],
+    forestRanges: [[0.08, 0.94]],
+    bridgeRanges: [],
+    dualLampRanges: [[0.0, 0.16], [0.38, 0.48], [0.88, 1.0]],
+  },
 ];
 
-export const SECTORS = [
-  { start: 0.0, end: 0.14, name: 'SHRI ANNAPURNA STRAIGHT' },
-  { start: 0.14, end: 0.37, name: 'MAIN MARKET SWEEPERS' },
-  { start: 0.37, end: 0.54, name: 'KHARLA RIVER BRIDGE' },
-  { start: 0.54, end: 0.80, name: 'KUCHINDA FOREST HAIRPINS' },
-  { start: 0.80, end: 0.97, name: 'BIJU EXPRESSWAY' },
-  { start: 0.97, end: 1.01, name: 'SHRI ANNAPURNA STRAIGHT' },
-];
+export function getTrackById(id) {
+  return TRACKS.find((tr) => tr.id === id) || TRACKS[0];
+}
 
-export function getSectorName(t) {
+function getSectorName(trackDef, t) {
   const u = ((t % 1) + 1) % 1;
-  for (const s of SECTORS) {
+  for (const s of trackDef.sectors) {
     if (u >= s.start && u < s.end) return s.name;
   }
-  return SECTORS[0].name;
+  return trackDef.sectors[0].name;
+}
+
+function inRanges(t, ranges) {
+  if (!ranges) return false;
+  for (const [a, b] of ranges) {
+    if (t >= a && t <= b) return true;
+  }
+  return false;
 }
 
 function seededRand(seed) {
@@ -79,14 +300,17 @@ function seededRand(seed) {
 }
 
 /**
- * Builds closed-loop track frames (position, tangent, right, up, curvature, bankAngle)
- * and generates all meshes for the circuit.
+ * Builds any of the 5 closed-loop 4-lane circuits with spline frames, elevation,
+ * banking, curbs, guardrails, streetlamps, chevrons, landmarks, buildings, and forest.
  */
-export function buildTrack(maxAnisotropy = 8) {
-  const curve = new THREE.CatmullRomCurve3(CONTROL_POINTS, true, 'catmullrom', 0.48);
+export function buildTrack(trackIdOrAniso = 'kuchinda-town', maybeAniso = 8) {
+  const trackId = typeof trackIdOrAniso === 'string' ? trackIdOrAniso : 'kuchinda-town';
+  const maxAnisotropy = typeof trackIdOrAniso === 'number' ? trackIdOrAniso : maybeAniso;
+  const trackDef = getTrackById(trackId);
+
+  const curve = new THREE.CatmullRomCurve3(trackDef.points, true, 'catmullrom', 0.48);
   const totalLength = curve.getLength();
 
-  // First pass: uniform arc-length positions, tangents, horizontal curvature
   const rawPts = [];
   const rawTans = [];
   for (let i = 0; i < SAMPLES; i++) {
@@ -105,11 +329,9 @@ export function buildTrack(maxAnisotropy = 8) {
     const tan = rawTans[i];
     const dTan = new THREE.Vector3().subVectors(next, prev);
     const rightFlat = new THREE.Vector3().crossVectors(tan, worldUp).normalize();
-    // Positive = turning right, negative = turning left
     rawCurvatures[i] = dTan.dot(rightFlat) / (4 * (totalLength / SAMPLES));
   }
 
-  // Smooth curvature & compute subtle banking angle (up to ~6.5 degrees on fast turns)
   const bankAngles = new Float32Array(SAMPLES);
   for (let i = 0; i < SAMPLES; i++) {
     let sum = 0;
@@ -118,11 +340,9 @@ export function buildTrack(maxAnisotropy = 8) {
       sum += rawCurvatures[(i + k + SAMPLES) % SAMPLES];
     }
     const avgCurv = sum / (win * 2 + 1);
-    // Keep Shri Annapurna Straight & Kharla River Bridge nearly dead flat
     const t = i / SAMPLES;
-    const isBridge = t > 0.39 && t < 0.52;
-    const rawBank = isBridge ? 0 : THREE.MathUtils.clamp(avgCurv * 14.0, -0.125, 0.125);
-    bankAngles[i] = rawBank;
+    const isBridge = inRanges(t, trackDef.bridgeRanges);
+    bankAngles[i] = isBridge ? 0 : THREE.MathUtils.clamp(avgCurv * 15.0, -0.14, 0.14);
   }
 
   for (let i = 0; i < SAMPLES; i++) {
@@ -148,13 +368,12 @@ export function buildTrack(maxAnisotropy = 8) {
   }
 
   const group = new THREE.Group();
-  const nightEmissives = []; // Materials modulated for Dusk vs Day toggle
+  const nightEmissives = [];
   const animatedTextures = [];
-  const lampPoints = []; // Positions of streetlamps for subtle lighting accents
 
-  // ---------------- 1. ROAD SURFACE MESH ----------------
+  // ---------------- 1. ROAD SURFACE ----------------
   const asphaltTex = createAsphaltTextures(maxAnisotropy);
-  const vRepeat = totalLength / 18.0; // Crisp lane dash scale
+  const vRepeat = totalLength / 18.0;
   asphaltTex.map.repeat.set(1, vRepeat);
   asphaltTex.roughnessMap.repeat.set(1, vRepeat);
   asphaltTex.bumpMap.repeat.set(1, vRepeat);
@@ -166,24 +385,17 @@ export function buildTrack(maxAnisotropy = 8) {
 
   for (let i = 0; i <= SAMPLES; i++) {
     const f = frames[i % SAMPLES];
-    const v = (i / SAMPLES) * 1.0; // Texture repeat handles tiling
+    const v = i / SAMPLES;
     const leftEdge = f.pos.clone().addScaledVector(f.right, -HALF_ROAD);
     const rightEdge = f.pos.clone().addScaledVector(f.right, HALF_ROAD);
 
-    roadPos.push(leftEdge.x, leftEdge.y, leftEdge.z);
-    roadPos.push(rightEdge.x, rightEdge.y, rightEdge.z);
-    roadNorm.push(f.up.x, f.up.y, f.up.z);
-    roadNorm.push(f.up.x, f.up.y, f.up.z);
-    roadUv.push(0, v);
-    roadUv.push(1, v);
+    roadPos.push(leftEdge.x, leftEdge.y, leftEdge.z, rightEdge.x, rightEdge.y, rightEdge.z);
+    roadNorm.push(f.up.x, f.up.y, f.up.z, f.up.x, f.up.y, f.up.z);
+    roadUv.push(0, v, 1, v);
 
     if (i < SAMPLES) {
       const a = i * 2;
-      const b = a + 1;
-      const c = a + 2;
-      const d = a + 3;
-      roadIdx.push(a, b, c);
-      roadIdx.push(b, d, c);
+      roadIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
     }
   }
 
@@ -205,44 +417,31 @@ export function buildTrack(maxAnisotropy = 8) {
   roadMesh.receiveShadow = true;
   group.add(roadMesh);
 
-  // ---------------- 2. SHOULDERS, DECK EMBANKMENT & RUMBLE CURBS ----------------
-  const shoulderGeo = buildRibbonGeometry(frames, -HALF_ROAD - 1.7, -HALF_ROAD, -0.02, 0.0);
-  const shoulderGeoR = buildRibbonGeometry(frames, HALF_ROAD, HALF_ROAD + 1.7, 0.0, -0.02);
-  const shoulderMat = new THREE.MeshStandardMaterial({
-    color: 0x2a2f38,
-    roughness: 0.92,
-    metalness: 0.08,
-  });
-  const shL = new THREE.Mesh(shoulderGeo, shoulderMat);
-  const shR = new THREE.Mesh(shoulderGeoR, shoulderMat);
-  shL.receiveShadow = true;
-  shR.receiveShadow = true;
-  group.add(shL, shR);
+  // ---------------- 2. SHOULDERS, EMBANKMENTS & RUMBLE CURBS ----------------
+  const shoulderMat = new THREE.MeshStandardMaterial({ color: 0x2a2f38, roughness: 0.92, metalness: 0.08 });
+  group.add(
+    new THREE.Mesh(buildRibbonGeometry(frames, -HALF_ROAD - 1.7, -HALF_ROAD, -0.02, 0.0), shoulderMat),
+    new THREE.Mesh(buildRibbonGeometry(frames, HALF_ROAD, HALF_ROAD + 1.7, 0.0, -0.02), shoulderMat)
+  );
 
-  // Solid underside embankment walls so road never floats over low terrain
   const skirtMat = new THREE.MeshStandardMaterial({
-    color: 0x262b33,
+    color: 0x232830,
     roughness: 0.95,
     metalness: 0.05,
     side: THREE.DoubleSide,
   });
-  const skirtL = new THREE.Mesh(buildSkirtGeometry(frames, -HALF_ROAD - 1.65, -2.5), skirtMat);
-  const skirtR = new THREE.Mesh(buildSkirtGeometry(frames, HALF_ROAD + 1.65, -2.5), skirtMat);
-  group.add(skirtL, skirtR);
+  group.add(
+    new THREE.Mesh(buildSkirtGeometry(frames, -HALF_ROAD - 1.65, -3.0), skirtMat),
+    new THREE.Mesh(buildSkirtGeometry(frames, HALF_ROAD + 1.65, -3.0), skirtMat)
+  );
 
-  // Red/white rumble curbs on corners & straights for crisp apex reading
   const curbTex = createCurbTexture(maxAnisotropy);
   curbTex.repeat.set(1, totalLength / 7.5);
-  const curbMat = new THREE.MeshStandardMaterial({
-    map: curbTex,
-    roughness: 0.72,
-    metalness: 0.05,
-  });
-  const curbL = new THREE.Mesh(buildRibbonGeometry(frames, -HALF_ROAD - 0.82, -HALF_ROAD - 0.02, 0.08, 0.015), curbMat);
-  const curbR = new THREE.Mesh(buildRibbonGeometry(frames, HALF_ROAD + 0.02, HALF_ROAD + 0.82, 0.015, 0.08), curbMat);
-  curbL.receiveShadow = true;
-  curbR.receiveShadow = true;
-  group.add(curbL, curbR);
+  const curbMat = new THREE.MeshStandardMaterial({ map: curbTex, roughness: 0.72, metalness: 0.05 });
+  group.add(
+    new THREE.Mesh(buildRibbonGeometry(frames, -HALF_ROAD - 0.82, -HALF_ROAD - 0.02, 0.08, 0.015), curbMat),
+    new THREE.Mesh(buildRibbonGeometry(frames, HALF_ROAD + 0.02, HALF_ROAD + 0.82, 0.015, 0.08), curbMat)
+  );
 
   // ---------------- 3. GALVANIZED STEEL GUARDRAILS + POSTS ----------------
   const railTex = createGuardrailTexture(maxAnisotropy);
@@ -253,10 +452,11 @@ export function buildTrack(maxAnisotropy = 8) {
     metalness: 0.78,
     side: THREE.DoubleSide,
   });
-  group.add(new THREE.Mesh(buildVerticalStrip(frames, -GUARDRAIL_OFFSET, 0.28, 0.86), railMat));
-  group.add(new THREE.Mesh(buildVerticalStrip(frames, GUARDRAIL_OFFSET, 0.28, 0.86), railMat));
+  group.add(
+    new THREE.Mesh(buildVerticalStrip(frames, -GUARDRAIL_OFFSET, 0.28, 0.86), railMat),
+    new THREE.Mesh(buildVerticalStrip(frames, GUARDRAIL_OFFSET, 0.28, 0.86), railMat)
+  );
 
-  // Instanced guardrail steel posts
   const postStep = 4;
   const postCount = Math.floor(SAMPLES / postStep) * 2;
   const postGeo = new THREE.BoxGeometry(0.14, 0.92, 0.14);
@@ -279,7 +479,7 @@ export function buildTrack(maxAnisotropy = 8) {
   posts.instanceMatrix.needsUpdate = true;
   group.add(posts);
 
-  // ---------------- 4. START / FINISH LINE + SHRI ANNAPURNA GANTRY ----------------
+  // ---------------- 4. START / FINISH LINE, GRID & LANDMARK ARCHES ----------------
   const startFrame = frames[0];
   const startLineTex = createStartLineTexture(maxAnisotropy);
   const startDecal = new THREE.Mesh(
@@ -299,130 +499,137 @@ export function buildTrack(maxAnisotropy = 8) {
   );
   group.add(startDecal);
 
-  // Grid boxes behind start line
+  // Grid boxes behind start line for 4-car pack
   const gridMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.65 });
-  for (let g = 0; g < 6; g++) {
+  for (let g = 0; g < 4; g++) {
     const gf = frames[(SAMPLES - 3 - g * 3) % SAMPLES];
     const laneOffset = g % 2 === 0 ? -3.4 : 3.4;
-    const boxPos = gf.pos.clone().addScaledVector(gf.right, laneOffset).addScaledVector(gf.up, 0.03);
     const bar = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.35), gridMat);
-    bar.position.copy(boxPos);
+    bar.position.copy(gf.pos).addScaledVector(gf.right, laneOffset).addScaledVector(gf.up, 0.03);
     bar.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(gf.right, gf.tan, gf.up));
     group.add(bar);
   }
 
-  // Grand Shri Annapurna Overhead Gantry
-  const gantry = buildGantry(startFrame, 'NFS: KUCHINDA', 'SHRI ANNAPURNA START / FINISH', '#00e5ff', maxAnisotropy, nightEmissives);
-  group.add(gantry);
+  // Grand Start / Finish Gantry
+  group.add(
+    buildGantry(
+      startFrame,
+      'NFS: KUCHINDA',
+      `${trackDef.shortName} · 3-LAP RACE`,
+      trackDef.accent,
+      maxAnisotropy,
+      nightEmissives
+    )
+  );
 
-  // ---------------- 5. KHARLA RIVER BRIDGE & ANIMATED WATER ----------------
-  const waterBump = createWaterBumpTexture(maxAnisotropy);
-  animatedTextures.push(waterBump);
-  const waterMat = new THREE.MeshStandardMaterial({
-    color: 0x061522,
-    roughness: 0.16,
-    metalness: 0.85,
-    bumpMap: waterBump,
-    bumpScale: 0.25,
-  });
-  const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(520, 320), waterMat);
-  waterMesh.rotation.x = -Math.PI / 2;
-  waterMesh.position.set(685, -1.2, -55);
-  group.add(waterMesh);
+  // Track Landmark Gates (Pancha Mukhi Chawk, Mandir Chawk, Kuchinda DHA, Kuchinda Jail, etc.)
+  for (const lm of trackDef.landmarks || []) {
+    const f = frames[Math.floor(lm.t * SAMPLES) % SAMPLES];
+    group.add(buildGantry(f, lm.title, lm.subtitle, lm.color, maxAnisotropy, nightEmissives, true));
+  }
 
-  // Cable-stayed bridge pylons along Kharla River Bridge
-  const pylonMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.55, metalness: 0.25 });
-  const cableMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.55 });
-  const bridgeLightMat = new THREE.MeshStandardMaterial({
-    color: 0x00e5ff,
-    emissive: 0x00d9ff,
-    emissiveIntensity: 1.9,
-    roughness: 0.2,
-  });
-  nightEmissives.push({ mat: bridgeLightMat, dusk: 1.9, day: 0.35 });
+  // ---------------- 5. WATER & CABLE-STAYED BRIDGE PYLONS ----------------
+  let waterMat = null;
+  if (trackDef.water) {
+    const wCfg = trackDef.water;
+    const waterBump = createWaterBumpTexture(maxAnisotropy);
+    animatedTextures.push(waterBump);
+    waterMat = new THREE.MeshStandardMaterial({
+      color: 0x061522,
+      roughness: 0.16,
+      metalness: 0.85,
+      bumpMap: waterBump,
+      bumpScale: 0.25,
+    });
+    const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(wCfg.w, wCfg.d), waterMat);
+    waterMesh.rotation.x = -Math.PI / 2;
+    waterMesh.position.set(wCfg.x, wCfg.y, wCfg.z);
+    group.add(waterMesh);
+  }
 
-  for (const bz of [-165, 45]) {
-    const pylonGroup = new THREE.Group();
-    pylonGroup.position.set(685, 8.6, bz);
-    for (const side of [-1, 1]) {
-      const col = new THREE.Mesh(new THREE.BoxGeometry(1.8, 38, 2.2), pylonMat);
-      col.position.set(side * (HALF_ROAD + 2.4), 17, 0);
-      col.castShadow = true;
-      pylonGroup.add(col);
+  if (trackDef.pylons?.length) {
+    const pylonMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.55, metalness: 0.25 });
+    const cableMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.55 });
+    const bridgeLightMat = new THREE.MeshStandardMaterial({
+      color: 0x00e5ff,
+      emissive: 0x00d9ff,
+      emissiveIntensity: 1.9,
+      roughness: 0.2,
+    });
+    nightEmissives.push({ mat: bridgeLightMat, dusk: 1.9, day: 0.35 });
 
-      // Glowing vertical neon strip facing the road
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.28, 34, 0.32), bridgeLightMat);
-      strip.position.set(side * (HALF_ROAD + 1.4), 17, 0);
-      pylonGroup.add(strip);
+    for (const py of trackDef.pylons) {
+      const pylonGroup = new THREE.Group();
+      pylonGroup.position.set(py.x, py.y, py.z);
+      for (const side of [-1, 1]) {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(1.8, 38, 2.2), pylonMat);
+        col.position.set(side * (HALF_ROAD + 2.4), 17, 0);
+        pylonGroup.add(col);
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.28, 34, 0.32), bridgeLightMat);
+        strip.position.set(side * (HALF_ROAD + 1.4), 17, 0);
+        pylonGroup.add(strip);
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(2.6, 13, 3.6), pylonMat);
+        pier.position.set(side * (HALF_ROAD + 1.8), -6.2, 0);
+        pylonGroup.add(pier);
 
-      // Bridge concrete pier below deck
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(2.6, 12, 3.6), pylonMat);
-      pier.position.set(side * (HALF_ROAD + 1.8), -5.8, 0);
-      pylonGroup.add(pier);
-
-      // Stay cables fanning down to deck edge
-      for (const dz of [-42, -30, -18, 18, 30, 42]) {
-        const start = new THREE.Vector3(side * (HALF_ROAD + 2.2), 34, 0);
-        const end = new THREE.Vector3(side * (HALF_ROAD + 1.15), 0.8, dz);
-        const dir = new THREE.Vector3().subVectors(end, start);
-        const len = dir.length();
-        const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, len, 5), cableMat);
-        cable.position.copy(start).addScaledVector(dir, 0.5);
-        cable.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
-        pylonGroup.add(cable);
+        for (const dz of [-42, -28, -16, 16, 28, 42]) {
+          const start = new THREE.Vector3(side * (HALF_ROAD + 2.2), 34, 0);
+          const end = new THREE.Vector3(side * (HALF_ROAD + 1.15), 0.8, dz);
+          const dir = new THREE.Vector3().subVectors(end, start);
+          const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, dir.length(), 5), cableMat);
+          cable.position.copy(start).addScaledVector(dir, 0.5);
+          cable.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+          pylonGroup.add(cable);
+        }
       }
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH + 6.6, 1.8, 2.2), pylonMat);
+      beam.position.set(0, 29, 0);
+      pylonGroup.add(beam);
+      const bridgeBar = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH + 4.4, 0.32, 0.45), bridgeLightMat);
+      bridgeBar.position.set(0, 28.1, 0);
+      pylonGroup.add(bridgeBar);
+      group.add(pylonGroup);
     }
-    // Cross beam high above road (plenty of headroom)
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH + 6.6, 1.8, 2.2), pylonMat);
-    beam.position.set(0, 29, 0);
-    pylonGroup.add(beam);
-
-    // Bridge entrance marker bar
-    const bridgeBar = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH + 4.4, 0.32, 0.45), bridgeLightMat);
-    bridgeBar.position.set(0, 28.1, 0);
-    pylonGroup.add(bridgeBar);
-    group.add(pylonGroup);
   }
 
-  // ---------------- 6. KUCHINDA BUS STOP BAY (Main Market) ----------------
-  const busFrame = frames[Math.floor(SAMPLES * 0.24)];
-  const busGroup = new THREE.Group();
-  busGroup.position.copy(busFrame.pos).addScaledVector(busFrame.right, -(HALF_ROAD + 6.2));
-  const busYaw = Math.atan2(busFrame.tan.x, busFrame.tan.z);
-  busGroup.rotation.y = busYaw;
-  const shelterMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.6 });
-  const busCanopy = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.35, 16), shelterMat);
-  busCanopy.position.set(0, 3.8, 0);
-  busGroup.add(busCanopy);
-  for (const dz of [-7, 7]) {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 3.8, 8), shelterMat);
-    leg.position.set(1.8, 1.9, dz);
-    busGroup.add(leg);
+  // ---------------- 6. KUCHINDA BUS STOP BAY ----------------
+  if (typeof trackDef.busStopT === 'number') {
+    const busFrame = frames[Math.floor(SAMPLES * trackDef.busStopT)];
+    const busGroup = new THREE.Group();
+    busGroup.position.copy(busFrame.pos).addScaledVector(busFrame.right, -(HALF_ROAD + 6.2));
+    busGroup.rotation.y = Math.atan2(busFrame.tan.x, busFrame.tan.z);
+    const shelterMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.6 });
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.35, 16), shelterMat);
+    canopy.position.set(0, 3.8, 0);
+    busGroup.add(canopy);
+    for (const dz of [-7, 7]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 3.8, 8), shelterMat);
+      leg.position.set(1.8, 1.9, dz);
+      busGroup.add(leg);
+    }
+    const busSignTex = createBannerTexture('KUCHINDA BUS STOP', 'MAIN MARKET BAY', '#ff8c1a', maxAnisotropy);
+    const busSignMat = new THREE.MeshStandardMaterial({
+      map: busSignTex,
+      emissive: 0xff8c1a,
+      emissiveMap: busSignTex,
+      emissiveIntensity: 0.9,
+    });
+    nightEmissives.push({ mat: busSignMat, dusk: 0.9, day: 0.18 });
+    const busSign = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.6, 8.5), busSignMat);
+    busSign.position.set(2.4, 4.4, 0);
+    busGroup.add(busSign);
+    group.add(busGroup);
   }
-  const busSignTex = createBannerTexture('KUCHINDA BUS STOP', 'MAIN MARKET BAY', '#ff8c1a', maxAnisotropy);
-  const busSignMat = new THREE.MeshStandardMaterial({
-    map: busSignTex,
-    emissive: 0xff8c1a,
-    emissiveMap: busSignTex,
-    emissiveIntensity: 0.9,
-  });
-  nightEmissives.push({ mat: busSignMat, dusk: 0.9, day: 0.18 });
-  const busSign = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.6, 8.5), busSignMat);
-  busSign.position.set(2.4, 4.4, 0);
-  busGroup.add(busSign);
-  group.add(busGroup);
 
-  // ---------------- 7. STREETLIGHTS (Instanced Poles + Glowing Bulbs) ----------------
+  // ---------------- 7. STREETLIGHTS ----------------
   const poleStep = 9;
   const lampPoles = [];
   for (let i = 0; i < SAMPLES; i += poleStep) {
     const f = frames[i];
-    const t = f.t;
-    const isExpressway = t > 0.80 || t < 0.14;
-    const isBridge = t > 0.39 && t < 0.52;
-    const sides = isExpressway || isBridge ? [-1, 1] : [i % (poleStep * 2) === 0 ? -1 : 1];
+    const dual = inRanges(f.t, trackDef.dualLampRanges);
+    const sides = dual ? [-1, 1] : [i % (poleStep * 2) === 0 ? -1 : 1];
     for (const side of sides) {
-      lampPoles.push({ f, side, t });
+      lampPoles.push({ f, side });
     }
   }
 
@@ -452,19 +659,13 @@ export function buildTrack(maxAnisotropy = 8) {
     dummy.updateMatrix();
     polesInst.setMatrixAt(idx, dummy.matrix);
 
-    const armPos = base.clone().add(new THREE.Vector3(0, 8.05, 0)).addScaledVector(f.right, -side * 1.15);
-    dummy.position.copy(armPos);
+    dummy.position.copy(base).add(new THREE.Vector3(0, 8.05, 0)).addScaledVector(f.right, -side * 1.15);
     dummy.updateMatrix();
     armsInst.setMatrixAt(idx, dummy.matrix);
 
-    const bulbPos = base.clone().add(new THREE.Vector3(0, 7.95, 0)).addScaledVector(f.right, -side * 1.9);
-    dummy.position.copy(bulbPos);
+    dummy.position.copy(base).add(new THREE.Vector3(0, 7.95, 0)).addScaledVector(f.right, -side * 1.9);
     dummy.updateMatrix();
     bulbsInst.setMatrixAt(idx, dummy.matrix);
-
-    if (idx % 3 === 0) {
-      lampPoints.push(bulbPos.clone());
-    }
   });
   polesInst.instanceMatrix.needsUpdate = true;
   armsInst.instanceMatrix.needsUpdate = true;
@@ -477,51 +678,39 @@ export function buildTrack(maxAnisotropy = 8) {
     map: chevronTex,
     emissive: 0xff6b00,
     emissiveMap: chevronTex,
-    emissiveIntensity: 1.9,
+    emissiveIntensity: 1.95,
     roughness: 0.35,
   });
-  nightEmissives.push({ mat: chevronMat, dusk: 1.9, day: 0.45 });
+  nightEmissives.push({ mat: chevronMat, dusk: 1.95, day: 0.45 });
   const chevronGeo = new THREE.BoxGeometry(2.3, 1.5, 0.14);
 
   for (let i = 0; i < SAMPLES; i += 4) {
     const f = frames[i];
-    if (Math.abs(f.curvature) > 0.0042) {
-      // Place on outer edge of turn facing oncoming car
+    if (Math.abs(f.curvature) > 0.004) {
       const outerSide = f.curvature > 0 ? -1 : 1;
       const cPos = f.pos.clone().addScaledVector(f.right, outerSide * (GUARDRAIL_OFFSET + 0.55)).add(new THREE.Vector3(0, 1.85, 0));
       const sign = new THREE.Mesh(chevronGeo, chevronMat);
       sign.position.copy(cPos);
-      // Face back towards approaching traffic
-      const lookTarget = f.pos.clone().addScaledVector(f.tan, -18).add(new THREE.Vector3(0, 1.85, 0));
-      sign.lookAt(lookTarget);
-      if (f.curvature < 0) {
-        // Mirror chevron so arrow points left
-        sign.scale.x = -1;
-      }
+      sign.lookAt(f.pos.clone().addScaledVector(f.tan, -18).add(new THREE.Vector3(0, 1.85, 0)));
+      if (f.curvature < 0) sign.scale.x = -1;
       group.add(sign);
 
-      // Thin chevron post
       const cPost = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.8, 5), poleMat);
       cPost.position.copy(cPos).sub(new THREE.Vector3(0, 1.1, 0));
       group.add(cPost);
     }
   }
 
-  // ---------------- 9. SURROUNDING TERRAIN, ROADSIDE BUILDINGS & FOREST ----------------
+  // ---------------- 9. TERRAIN, REFINED BUILDINGS & FOREST ----------------
   const groundTex = createGroundTexture(maxAnisotropy);
-  const groundMat = new THREE.MeshStandardMaterial({
-    map: groundTex,
-    roughness: 0.96,
-    metalness: 0.04,
-  });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(3400, 3400), groundMat);
+  const groundMat = new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.96, metalness: 0.04 });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(3800, 3800), groundMat);
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set(320, -1.8, -20);
+  ground.position.set(320, -2.2, -100);
   ground.receiveShadow = true;
   group.add(ground);
 
-  // Roadside Kuchinda buildings (Main Market Sweepers & Shri Annapurna Straight)
-  const rand = seededRand(202612);
+  const rand = seededRand(202612 + trackDef.id.length * 131);
   const facadeMats = [1, 2, 3].map((s) => {
     const tex = createBuildingFacadeTexture(s, maxAnisotropy);
     const mat = new THREE.MeshStandardMaterial({
@@ -537,40 +726,27 @@ export function buildTrack(maxAnisotropy = 8) {
   });
 
   const roofMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 });
-  const buildingBoxes = [];
   for (let i = 0; i < SAMPLES; i += 7) {
     const f = frames[i];
-    const t = f.t;
-    const isMarket = t > 0.13 && t < 0.36;
-    const isStart = t < 0.11 || t > 0.92;
-    if (!isMarket && !isStart) continue;
-
+    if (!inRanges(f.t, trackDef.cityRanges)) continue;
     for (const side of [-1, 1]) {
-      if (isMarket && side === -1 && t > 0.22 && t < 0.26) continue; // Keep Bus Stop bay clear
-      if (rand() < 0.22) continue;
-      const dist = HALF_ROAD + 16 + rand() * 14;
-      const bp = f.pos.clone().addScaledVector(f.right, side * dist);
-      // Avoid encroaching on other track segments
+      if (trackDef.busStopT && side === -1 && Math.abs(f.t - trackDef.busStopT) < 0.025) continue;
+      if (rand() < 0.24) continue;
+      const bp = f.pos.clone().addScaledVector(f.right, side * (HALF_ROAD + 16 + rand() * 14));
       if (isTooCloseToTrack(bp, frames, HALF_ROAD + 10, i)) continue;
-
       const w = 10 + rand() * 12;
       const d = 10 + rand() * 14;
-      const h = isStart ? 13 + rand() * 24 : 9 + rand() * 16;
+      const h = 10 + rand() * 24;
       const mat = facadeMats[Math.floor(rand() * facadeMats.length)];
       const bGroup = new THREE.Group();
       bGroup.position.set(bp.x, bp.y - 1.5, bp.z);
       bGroup.rotation.y = Math.atan2(f.tan.x, f.tan.z);
-
       const bMesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [mat, mat, roofMat, roofMat, mat, mat]);
       bMesh.position.y = h * 0.5;
       bGroup.add(bMesh);
-
-      // Subtle architectural roof cornice / parapet rim
       const cornice = new THREE.Mesh(new THREE.BoxGeometry(w + 0.85, 0.75, d + 0.85), roofMat);
       cornice.position.y = h + 0.28;
       bGroup.add(cornice);
-
-      // Recessed upper rooftop mechanical penthouse / HVAC silhouette
       if (rand() > 0.35) {
         const pw = w * (0.35 + rand() * 0.25);
         const pd = d * (0.35 + rand() * 0.25);
@@ -579,39 +755,29 @@ export function buildTrack(maxAnisotropy = 8) {
         pent.position.set((rand() - 0.5) * (w - pw) * 0.5, h + 0.65 + ph * 0.5, (rand() - 0.5) * (d - pd) * 0.5);
         bGroup.add(pent);
       }
-
-      // Ground-floor awning ledge breaking up flat vertical silhouette
       const awning = new THREE.Mesh(new THREE.BoxGeometry(w + 1.1, 0.28, d + 1.1), roofMat);
       awning.position.y = 3.6;
       bGroup.add(awning);
-
       group.add(bGroup);
-      buildingBoxes.push(bGroup);
     }
   }
 
-  // Forest layered pine/sal trees around Kuchinda Forest Hairpins & outer countryside
+  // Trees around forest zones & ghati hillsides
   const treePositions = [];
   for (let i = 0; i < SAMPLES; i += 3) {
     const f = frames[i];
-    const t = f.t;
-    const isBridge = t > 0.38 && t < 0.54;
-    if (isBridge) continue;
-    const isForest = t > 0.54 && t < 0.82;
-    const density = isForest ? 3 : 1;
+    if (inRanges(f.t, trackDef.bridgeRanges)) continue;
+    const dense = inRanges(f.t, trackDef.forestRanges);
+    const density = dense ? (trackDef.mood === 'forest' ? 4 : 3) : 1;
     for (let k = 0; k < density; k++) {
       const side = rand() > 0.5 ? 1 : -1;
-      const dist = HALF_ROAD + 10 + rand() * (isForest ? 42 : 55);
-      const tp = f.pos.clone().addScaledVector(f.right, side * dist);
+      const tp = f.pos.clone().addScaledVector(f.right, side * (HALF_ROAD + 10 + rand() * 48));
       if (isTooCloseToTrack(tp, frames, HALF_ROAD + 7.5, i)) continue;
-      // Avoid Kharla River channel
-      if (tp.x > 460 && tp.x < 910 && tp.z > -205 && tp.z < 95) continue;
-      treePositions.push({
-        x: tp.x,
-        y: Math.max(-1.6, tp.y - 1.0),
-        z: tp.z,
-        s: 0.85 + rand() * 1.15,
-      });
+      if (trackDef.water) {
+        const wc = trackDef.water;
+        if (Math.abs(tp.x - wc.x) < wc.w * 0.45 && Math.abs(tp.z - wc.z) < wc.d * 0.45) continue;
+      }
+      treePositions.push({ x: tp.x, y: Math.max(-2.0, tp.y - 1.2), z: tp.z, s: 0.85 + rand() * 1.25 });
     }
   }
 
@@ -619,7 +785,7 @@ export function buildTrack(maxAnisotropy = 8) {
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3b2c20, roughness: 0.95 });
   const crownGeo1 = new THREE.ConeGeometry(3.2, 7.2, 7);
   const crownGeo2 = new THREE.ConeGeometry(2.3, 5.8, 7);
-  const crownMat = new THREE.MeshStandardMaterial({ color: 0x163322, roughness: 0.88 });
+  const crownMat = new THREE.MeshStandardMaterial({ color: trackDef.mood === 'forest' ? 0x133820 : 0x163322, roughness: 0.88 });
 
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treePositions.length);
   const crowns1 = new THREE.InstancedMesh(crownGeo1, crownMat, treePositions.length);
@@ -631,11 +797,9 @@ export function buildTrack(maxAnisotropy = 8) {
     dummy.scale.set(tp.s, tp.s, tp.s);
     dummy.updateMatrix();
     trunks.setMatrixAt(idx, dummy.matrix);
-
     dummy.position.set(tp.x, tp.y + 6.0 * tp.s, tp.z);
     dummy.updateMatrix();
     crowns1.setMatrixAt(idx, dummy.matrix);
-
     dummy.position.set(tp.x, tp.y + 9.2 * tp.s, tp.z);
     dummy.updateMatrix();
     crowns2.setMatrixAt(idx, dummy.matrix);
@@ -650,36 +814,28 @@ export function buildTrack(maxAnisotropy = 8) {
   let lastHint = 0;
 
   function queryNearest(pos, hintIndex = lastHint) {
-    // Search local window first (super fast for continuous driving)
     let bestIdx = hintIndex;
     let bestDistSq = Infinity;
     const win = 28;
     for (let k = -win; k <= win; k++) {
       const idx = (hintIndex + k + SAMPLES) % SAMPLES;
       const fp = frames[idx].pos;
-      const dx = pos.x - fp.x;
-      const dz = pos.z - fp.z;
-      const dSq = dx * dx + dz * dz;
+      const dSq = (pos.x - fp.x) ** 2 + (pos.z - fp.z) ** 2;
       if (dSq < bestDistSq) {
         bestDistSq = dSq;
         bestIdx = idx;
       }
     }
-
-    // Fallback global scan if car jumped or teleported
     if (bestDistSq > 1600) {
       for (let idx = 0; idx < SAMPLES; idx++) {
         const fp = frames[idx].pos;
-        const dx = pos.x - fp.x;
-        const dz = pos.z - fp.z;
-        const dSq = dx * dx + dz * dz;
+        const dSq = (pos.x - fp.x) ** 2 + (pos.z - fp.z) ** 2;
         if (dSq < bestDistSq) {
           bestDistSq = dSq;
           bestIdx = idx;
         }
       }
     }
-
     lastHint = bestIdx;
     const f0 = frames[bestIdx];
     tempDiff.subVectors(pos, f0.pos);
@@ -690,7 +846,6 @@ export function buildTrack(maxAnisotropy = 8) {
     const alpha = Math.abs(frac);
     const f1 = frames[neighborIdx];
 
-    // Smoothly interpolate position, right, up, tan for ZERO seam bumps!
     const roadPosI = new THREE.Vector3().lerpVectors(f0.pos, f1.pos, alpha);
     const rightI = new THREE.Vector3().lerpVectors(f0.right, f1.right, alpha).normalize();
     const upI = new THREE.Vector3().lerpVectors(f0.up, f1.up, alpha).normalize();
@@ -712,11 +867,28 @@ export function buildTrack(maxAnisotropy = 8) {
       up: upI,
       bank: THREE.MathUtils.lerp(f0.bank, f1.bank, alpha),
       curvature: f0.curvature,
-      sector: getSectorName(tNorm),
+      sector: getSectorName(trackDef, tNorm),
     };
   }
 
-  // Minimap normalized 2D polyline points
+  function sampleAtT(tNorm) {
+    const u = ((tNorm % 1) + 1) % 1;
+    const fIdx = u * SAMPLES;
+    const i0 = Math.floor(fIdx) % SAMPLES;
+    const i1 = (i0 + 1) % SAMPLES;
+    const a = fIdx - Math.floor(fIdx);
+    const f0 = frames[i0];
+    const f1 = frames[i1];
+    return {
+      pos: new THREE.Vector3().lerpVectors(f0.pos, f1.pos, a),
+      tan: new THREE.Vector3().lerpVectors(f0.tan, f1.tan, a).normalize(),
+      right: new THREE.Vector3().lerpVectors(f0.right, f1.right, a).normalize(),
+      up: new THREE.Vector3().lerpVectors(f0.up, f1.up, a).normalize(),
+      curvature: f0.curvature,
+    };
+  }
+
+  // Minimap projection
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (let i = 0; i < SAMPLES; i += 4) {
     const p = frames[i].pos;
@@ -725,7 +897,7 @@ export function buildTrack(maxAnisotropy = 8) {
     if (p.z < minZ) minZ = p.z;
     if (p.z > maxZ) maxZ = p.z;
   }
-  const pad = 30;
+  const pad = 32;
   minX -= pad; maxX += pad; minZ -= pad; maxZ += pad;
   const span = Math.max(maxX - minX, maxZ - minZ);
   const minimapPoints = [];
@@ -749,30 +921,32 @@ export function buildTrack(maxAnisotropy = 8) {
     for (const item of nightEmissives) {
       item.mat.emissiveIntensity = isDay ? item.day : item.dusk;
     }
-    waterMat.color.setHex(isDay ? 0x0e4f6e : 0x061522);
-    waterMat.roughness = isDay ? 0.22 : 0.14;
-    crownMat.color.setHex(isDay ? 0x265c36 : 0x163322);
+    if (waterMat) {
+      waterMat.color.setHex(isDay ? 0x0e4f6e : 0x061522);
+      waterMat.roughness = isDay ? 0.22 : 0.14;
+    }
+    crownMat.color.setHex(isDay ? 0x265c36 : trackDef.mood === 'forest' ? 0x133820 : 0x163322);
   }
 
   function update(dt) {
-    waterBump.offset.y += dt * 0.035;
-    waterBump.offset.x += dt * 0.012;
+    for (const tex of animatedTextures) {
+      tex.offset.y += dt * 0.035;
+      tex.offset.x += dt * 0.012;
+    }
   }
 
   return {
+    trackDef,
     group,
     frames,
     totalLength,
     startFrame,
-    lampPoints,
     minimapPoints,
     worldToMinimap,
     queryNearest,
+    sampleAtT,
     setTimeOfDay,
     update,
-    roadMat,
-    waterMat,
-    groundMat,
   };
 }
 
@@ -846,7 +1020,7 @@ function buildVerticalStrip(frames, offset, yLow, yHigh) {
   return geo;
 }
 
-function buildGantry(frame, title, subtitle, accent, maxAnisotropy, nightEmissives) {
+function buildGantry(frame, title, subtitle, accent, maxAnisotropy, nightEmissives, isLandmark = false) {
   const g = new THREE.Group();
   g.position.copy(frame.pos);
   g.rotation.y = Math.atan2(frame.tan.x, frame.tan.z);
@@ -855,20 +1029,19 @@ function buildGantry(frame, title, subtitle, accent, maxAnisotropy, nightEmissiv
   const glowMat = new THREE.MeshStandardMaterial({
     color: accent,
     emissive: accent,
-    emissiveIntensity: 2.2,
+    emissiveIntensity: isLandmark ? 1.85 : 2.2,
     roughness: 0.15,
   });
-  nightEmissives.push({ mat: glowMat, dusk: 2.2, day: 0.4 });
+  nightEmissives.push({ mat: glowMat, dusk: isLandmark ? 1.85 : 2.2, day: 0.4 });
 
+  const h = isLandmark ? 9.8 : 11.2;
   for (const side of [-1, 1]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(1.1, 11.2, 1.3), trussMat);
-    leg.position.set(side * (HALF_ROAD + 2.4), 5.6, 0);
-    leg.castShadow = true;
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(isLandmark ? 0.8 : 1.1, h, isLandmark ? 0.9 : 1.3), trussMat);
+    leg.position.set(side * (HALF_ROAD + 2.4), h * 0.5, 0);
     g.add(leg);
-
-    const accentStrip = new THREE.Mesh(new THREE.BoxGeometry(0.18, 9.6, 0.2), glowMat);
-    accentStrip.position.set(side * (HALF_ROAD + 1.8), 5.2, -0.68);
-    g.add(accentStrip);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.18, h - 1.4, 0.2), glowMat);
+    strip.position.set(side * (HALF_ROAD + 1.8), h * 0.48, -0.58);
+    g.add(strip);
   }
 
   const bannerTex = createBannerTexture(title, subtitle, accent, maxAnisotropy);
@@ -876,19 +1049,20 @@ function buildGantry(frame, title, subtitle, accent, maxAnisotropy, nightEmissiv
     map: bannerTex,
     emissive: 0xffffff,
     emissiveMap: bannerTex,
-    emissiveIntensity: 0.85,
+    emissiveIntensity: 0.88,
     roughness: 0.3,
   });
-  nightEmissives.push({ mat: bannerMat, dusk: 0.85, day: 0.2 });
+  nightEmissives.push({ mat: bannerMat, dusk: 0.88, day: 0.22 });
 
-  const header = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH + 5.8, 3.6, 1.5), [
+  const bh = isLandmark ? 2.8 : 3.6;
+  const header = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH + 5.8, bh, isLandmark ? 1.1 : 1.5), [
     trussMat, trussMat, trussMat, trussMat, bannerMat, bannerMat,
   ]);
-  header.position.set(0, 9.4, 0);
+  header.position.set(0, h - bh * 0.5, 0);
   g.add(header);
 
   const lightBar = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH + 4.4, 0.2, 0.25), glowMat);
-  lightBar.position.set(0, 7.55, -0.68);
+  lightBar.position.set(0, h - bh - 0.12, -0.58);
   g.add(lightBar);
 
   return g;
@@ -899,9 +1073,7 @@ function isTooCloseToTrack(pt, frames, minDist, skipIdx) {
   for (let i = 0; i < SAMPLES; i += 4) {
     if (Math.abs(i - skipIdx) < 12) continue;
     const fp = frames[i].pos;
-    const dx = pt.x - fp.x;
-    const dz = pt.z - fp.z;
-    if (dx * dx + dz * dz < minSq) return true;
+    if ((pt.x - fp.x) ** 2 + (pt.z - fp.z) ** 2 < minSq) return true;
   }
   return false;
 }

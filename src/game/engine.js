@@ -3,7 +3,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { buildTrack } from './track.js';
+import { TRACKS, buildTrack, getTrackById } from './track.js';
 import { buildSportsCar } from './car.js';
 import { VEHICLES, getVehicleById } from './vehicles.js';
 import { CarPhysics } from './physics.js';
@@ -11,6 +11,7 @@ import { RacingAudio } from './audio.js';
 import { createGlowSprite, createSmokeSprite } from './textures.js';
 
 const CAMERA_MODES = ['CHASE', 'FAR', 'HOOD'];
+const TOTAL_LAPS = 3;
 
 export class GameEngine {
   constructor(container, onHudUpdate) {
@@ -20,10 +21,20 @@ export class GameEngine {
     this.rafId = null;
     this.timeOfDay = 'dusk';
     this.cameraModeIndex = 0;
-    this.garageOpen = true; // Opens on sleek start showcase camera!
+
+    // Game phase: 'garage' | 'countdown' | 'racing' | 'finished'
+    this.phase = 'garage';
+    this.countdownTimer = 0;
+    this.lastCountdownNum = 4;
+    this.finishStandings = [];
+    this.position = 1;
+    this.nearMissTimer = 0;
+
     this.garageAngle = 0.62;
     this.currentVehicle = VEHICLES[0];
     this.currentPaint = this.currentVehicle.defaultColor;
+    this.currentTrackId = TRACKS[0].id;
+
     this.isMobile =
       window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches ||
       Math.min(window.innerWidth, window.innerHeight) < 760;
@@ -36,6 +47,7 @@ export class GameEngine {
       right: false,
       handbrake: false,
       nos: false,
+      gyroSteer: 0,
     };
 
     // ---------------- RENDERER (ACES + sRGB + Soft Shadows) ----------------
@@ -55,14 +67,13 @@ export class GameEngine {
 
     // ---------------- SCENE, SKY DOME & ATMOSPHERIC FOG ----------------
     this.scene = new THREE.Scene();
-    this.fog = new THREE.FogExp2(0x0b1020, 0.0017);
+    this.fog = new THREE.FogExp2(0x0b1020, 0.0016);
     this.scene.fog = this.fog;
     this.scene.background = new THREE.Color(0x080c18);
 
     this.skyMat = this._createSkyDome();
 
     // ---------------- PROCEDURAL PMREM REFLECTION STUDIO ----------------
-    // Gives clearcoat metallic car paint, chrome rims & glass crisp dusk/day reflections
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.pmrem.compileEquirectangularShader();
     this.envRenderTarget = null;
@@ -78,8 +89,7 @@ export class GameEngine {
 
     // ---------------- POST PROCESSING (Conservative Bloom) ----------------
     this.composer = new EffectComposer(this.renderer);
-    this.renderPass = new RenderPass(this.scene, this.camera);
-    this.composer.addPass(this.renderPass);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
 
     const bloomScale = this.isMobile ? 0.5 : 1.0;
     this.bloomPass = new UnrealBloomPass(
@@ -87,9 +97,9 @@ export class GameEngine {
         Math.max(1, Math.floor(container.clientWidth * bloomScale)),
         Math.max(1, Math.floor(container.clientHeight * bloomScale))
       ),
-      0.34, // Conservative strength so road/sky stay sharp
-      0.42, // Soft tight glow radius
-      0.92  // High threshold: ONLY headlights, taillights, chevrons, lamps, NOS
+      0.34,
+      0.42,
+      0.92
     );
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
@@ -111,31 +121,34 @@ export class GameEngine {
     this.dirLight.shadow.camera.top = d;
     this.dirLight.shadow.camera.bottom = -d;
     this.dirLight.shadow.bias = -0.0005;
-    this.scene.add(this.dirLight);
-    this.scene.add(this.dirLight.target);
+    this.scene.add(this.dirLight, this.dirLight.target);
 
-    // Subtle warm horizon rim fill for dusk silhouette pop
     this.rimLight = new THREE.DirectionalLight(0xff8c42, 0.45);
     this.rimLight.position.set(-140, 28, -180);
     this.scene.add(this.rimLight);
 
-    // ---------------- TRACK, CAR, PHYSICS, AUDIO ----------------
-    const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
-    this.track = buildTrack(maxAniso);
+    // ---------------- TRACK, PLAYER, AI RIVALS, PHYSICS, AUDIO ----------------
+    this.maxAniso = this.renderer.capabilities.getMaxAnisotropy();
+    this.track = buildTrack(this.currentTrackId, this.maxAniso);
     this.scene.add(this.track.group);
+    this._applyTrackMood();
 
     this.car = buildSportsCar(this.currentVehicle, this.currentPaint);
     this.scene.add(this.car.root);
 
     this.physics = new CarPhysics(this.track);
     this.physics.setVehicleProfile(this.currentVehicle);
+
     this.audio = new RacingAudio();
+    this.audio.setEvMode(!!this.currentVehicle.isEv);
+
+    this.rivals = [];
+    this._spawnRivals();
 
     // ---------------- PARTICLES & PERSISTENT SKID MARKS ----------------
     this._initParticles();
     this._initSkidMarks();
 
-    // Place camera cleanly behind car immediately
     this._snapCamera();
 
     // ---------------- EVENTS ----------------
@@ -149,30 +162,109 @@ export class GameEngine {
     window.addEventListener('keyup', this._onKeyUp);
     window.addEventListener('pointerdown', this._onPointerUnlock, { passive: true });
 
-    // Send initial minimap geometry to HUD
     this.hudTimer = 0;
-    this.onHudUpdate?.({
-      minimapPoints: this.track.minimapPoints,
-      speedKmh: 0,
-      gear: 1,
-      rpmNorm: 0.16,
-      nos: 1,
-      sector: 'SHRI ANNAPURNA STRAIGHT',
-      lap: 1,
-      currentLapMs: 0,
-      bestLapMs: null,
-      carMapPos: this.track.worldToMinimap(this.physics.visualPos.x, this.physics.visualPos.z),
-      carHeading: this.physics.heading,
-      timeOfDay: this.timeOfDay,
-      cameraMode: CAMERA_MODES[this.cameraModeIndex],
-      isDrifting: false,
-      isNosActive: false,
-      vehicleId: this.currentVehicle.id,
-      paintColor: this.currentPaint,
-    });
+    this._emitHud(true);
 
     this.lastTime = performance.now();
     this._loop(this.lastTime);
+  }
+
+  _applyTrackMood() {
+    const tr = this.track.trackDef;
+    const isDay = this.timeOfDay === 'day';
+    this.track.setTimeOfDay(this.timeOfDay);
+    if (isDay) {
+      this.fog.color.setHex(0xb8ccd9);
+      this.fog.density = tr.fogDensity * 0.6;
+      this.skyMat.uniforms.topColor.value.setHex(0x1f6fb2);
+      this.skyMat.uniforms.midColor.value.setHex(0x63a4d8);
+      this.skyMat.uniforms.horizonColor.value.setHex(0xcbdbe8);
+      this.skyMat.uniforms.sunColor.value.setHex(0xfff1c9);
+    } else if (tr.mood === 'ghati') {
+      this.fog.color.setHex(0x1b1222);
+      this.fog.density = tr.fogDensity;
+      this.skyMat.uniforms.topColor.value.setHex(0x09081a);
+      this.skyMat.uniforms.midColor.value.setHex(0x281838);
+      this.skyMat.uniforms.horizonColor.value.setHex(0x6e2b36);
+      this.skyMat.uniforms.sunColor.value.setHex(0xff7728);
+    } else if (tr.mood === 'forest') {
+      this.fog.color.setHex(0x0a1714);
+      this.fog.density = tr.fogDensity;
+      this.skyMat.uniforms.topColor.value.setHex(0x040b12);
+      this.skyMat.uniforms.midColor.value.setHex(0x0e2228);
+      this.skyMat.uniforms.horizonColor.value.setHex(0x203235);
+      this.skyMat.uniforms.sunColor.value.setHex(0xff8c42);
+    } else {
+      this.fog.color.setHex(0x0b1020);
+      this.fog.density = tr.fogDensity;
+      this.skyMat.uniforms.topColor.value.setHex(0x050814);
+      this.skyMat.uniforms.midColor.value.setHex(0x101c36);
+      this.skyMat.uniforms.horizonColor.value.setHex(0x2d243b);
+      this.skyMat.uniforms.sunColor.value.setHex(0xff6b35);
+    }
+  }
+
+  _spawnRivals() {
+    for (const r of this.rivals) {
+      this.scene.remove(r.car.root);
+    }
+    this.rivals = [];
+
+    const pool = VEHICLES.filter((v) => v.id !== this.currentVehicle.id);
+    // Always include a spicy rival mix (guarantee Tata Safari or GT-R shows up if player isn't driving it!)
+    const picked = [];
+    const preferredIds = ['tata-safari', 'nissan-gtr', 'ferrari', 'porsche-gt3', 'bmw-m4', 'lamborghini'];
+    for (const pid of preferredIds) {
+      if (picked.length >= 3) break;
+      const found = pool.find((v) => v.id === pid);
+      if (found) picked.push(found);
+    }
+    for (const v of pool) {
+      if (picked.length >= 3) break;
+      if (!picked.includes(v)) picked.push(v);
+    }
+
+    // 2x2 grid spots (player starts rear-left at -14.5m, -3.4m)
+    const gridSlots = [
+      { distBack: 6.5, laneOffset: -3.4, baseSpeedRatio: 0.87, laneTarget: -2.4 },
+      { distBack: 6.5, laneOffset: 3.4, baseSpeedRatio: 0.82, laneTarget: 2.6 },
+      { distBack: 14.5, laneOffset: 3.4, baseSpeedRatio: 0.78, laneTarget: 0.2 },
+    ];
+
+    picked.forEach((veh, idx) => {
+      const slot = gridSlots[idx];
+      const paint = veh.colors[(idx + 1) % veh.colors.length];
+      const carObj = buildSportsCar(veh, paint, { isRival: true });
+      this.scene.add(carObj.root);
+
+      const tStart = (1 - slot.distBack / this.track.totalLength) % 1;
+      const sample = this.track.sampleAtT(tStart);
+      const pos = sample.pos.clone().addScaledVector(sample.right, slot.laneOffset);
+      carObj.root.position.copy(pos);
+      carObj.root.rotation.y = Math.atan2(sample.tan.x, sample.tan.z);
+
+      this.rivals.push({
+        id: veh.id,
+        name: veh.shortName,
+        vehicle: veh,
+        paint,
+        car: carObj,
+        t: tStart,
+        lap: 1,
+        passedHalfway: false,
+        lastT: tStart,
+        lateral: slot.laneOffset,
+        laneTarget: slot.laneTarget,
+        laneTimer: 2 + idx * 1.3,
+        speedMs: 0,
+        baseMaxMs: Math.min(72, veh.physics.maxSpeedMs * slot.baseSpeedRatio),
+        nearMissCooldown: 0,
+        worldPos: pos.clone(),
+        heading: Math.atan2(sample.tan.x, sample.tan.z),
+        finished: false,
+        finishTimeMs: null,
+      });
+    });
   }
 
   _rebuildEnvMap(mode) {
@@ -180,18 +272,14 @@ export class GameEngine {
     const envScene = new THREE.Scene();
     envScene.background = new THREE.Color(isDay ? 0x8bb6da : 0x0b1224);
 
-    // Overhead studio light strip (creates razor-sharp hood/roof clearcoat reflection lines!)
-    const stripGeo = new THREE.PlaneGeometry(18, 2.2);
-    const stripMat = new THREE.MeshBasicMaterial({
-      color: isDay ? 0xffffff : 0xdbeeff,
-      side: THREE.DoubleSide,
-    });
-    const topStrip1 = new THREE.Mesh(stripGeo, stripMat);
-    topStrip1.position.set(0, 8, 2);
-    topStrip1.rotation.x = Math.PI / 2;
-    envScene.add(topStrip1);
+    const topStrip = new THREE.Mesh(
+      new THREE.PlaneGeometry(18, 2.2),
+      new THREE.MeshBasicMaterial({ color: isDay ? 0xffffff : 0xdbeeff, side: THREE.DoubleSide })
+    );
+    topStrip.position.set(0, 8, 2);
+    topStrip.rotation.x = Math.PI / 2;
+    envScene.add(topStrip);
 
-    // Horizon sunset / warm sodium streetlamp rim reflection
     const warmPanel = new THREE.Mesh(
       new THREE.PlaneGeometry(24, 5),
       new THREE.MeshBasicMaterial({ color: isDay ? 0xfff3d1 : 0xff7b2e, side: THREE.DoubleSide })
@@ -200,7 +288,6 @@ export class GameEngine {
     warmPanel.lookAt(0, 0, 0);
     envScene.add(warmPanel);
 
-    // Cyan neon gantry reflection strip
     const cyanPanel = new THREE.Mesh(
       new THREE.PlaneGeometry(16, 2.4),
       new THREE.MeshBasicMaterial({ color: isDay ? 0xc2e6ff : 0x00e5ff, side: THREE.DoubleSide })
@@ -209,7 +296,6 @@ export class GameEngine {
     cyanPanel.lookAt(0, 0, 0);
     envScene.add(cyanPanel);
 
-    // Soft side fill reflection
     const sidePanel = new THREE.Mesh(
       new THREE.PlaneGeometry(22, 4),
       new THREE.MeshBasicMaterial({ color: isDay ? 0xe6f2ff : 0x4f75b5, side: THREE.DoubleSide })
@@ -222,42 +308,6 @@ export class GameEngine {
     if (this.envRenderTarget) this.envRenderTarget.dispose();
     this.envRenderTarget = nextRT;
     this.scene.environment = nextRT.texture;
-  }
-
-  selectVehicle(vehicleId, paintOverride = null) {
-    const v = getVehicleById(vehicleId);
-    this.currentVehicle = v;
-    this.currentPaint = paintOverride || v.defaultColor;
-
-    // Swap sculpted 3D car cleanly while preserving exact track position & momentum
-    const pos = this.physics.visualPos.clone();
-    const quat = this.physics.orientation.clone();
-    this.scene.remove(this.car.root);
-    this.car = buildSportsCar(v, this.currentPaint);
-    this.car.root.position.copy(pos);
-    this.car.root.quaternion.copy(quat);
-    this.scene.add(this.car.root);
-
-    this.physics.setVehicleProfile(v);
-    return { vehicle: v, paintColor: this.currentPaint };
-  }
-
-  setPaintColor(hex) {
-    this.currentPaint = hex;
-    this.car.setPaintColor(hex);
-  }
-
-  cycleVehicle(dir = 1) {
-    const idx = VEHICLES.findIndex((v) => v.id === this.currentVehicle.id);
-    const next = VEHICLES[(idx + dir + VEHICLES.length) % VEHICLES.length];
-    return this.selectVehicle(next.id, next.defaultColor);
-  }
-
-  setGarageOpen(open) {
-    this.garageOpen = open;
-    if (!open) {
-      this._snapCamera();
-    }
   }
 
   _createSkyDome() {
@@ -298,7 +348,7 @@ export class GameEngine {
         }
       `,
     });
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(1250, 32, 20), mat);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1400, 32, 20), mat);
     this.scene.add(dome);
     return mat;
   }
@@ -307,9 +357,8 @@ export class GameEngine {
     this.smokeTex = createSmokeSprite();
     this.sparkTex = createGlowSprite();
 
-    // Smoke pool
     this.smokePool = [];
-    for (let i = 0; i < 64; i++) {
+    for (let i = 0; i < (this.isMobile ? 36 : 64); i++) {
       const mat = new THREE.SpriteMaterial({
         map: this.smokeTex,
         color: 0xd0d8e4,
@@ -320,19 +369,13 @@ export class GameEngine {
       const sp = new THREE.Sprite(mat);
       sp.visible = false;
       this.scene.add(sp);
-      this.smokePool.push({
-        sprite: sp,
-        vel: new THREE.Vector3(),
-        life: 0,
-        maxLife: 1,
-      });
+      this.smokePool.push({ sprite: sp, vel: new THREE.Vector3(), life: 0, maxLife: 1 });
     }
     this.smokeCursor = 0;
     this.smokeSpawnTimer = 0;
 
-    // Spark pool (barrier slide sparks)
     this.sparkPool = [];
-    for (let i = 0; i < 48; i++) {
+    for (let i = 0; i < (this.isMobile ? 28 : 48); i++) {
       const mat = new THREE.SpriteMaterial({
         map: this.sparkTex,
         color: 0xffa62b,
@@ -344,19 +387,13 @@ export class GameEngine {
       const sp = new THREE.Sprite(mat);
       sp.visible = false;
       this.scene.add(sp);
-      this.sparkPool.push({
-        sprite: sp,
-        vel: new THREE.Vector3(),
-        life: 0,
-        maxLife: 0.35,
-      });
+      this.sparkPool.push({ sprite: sp, vel: new THREE.Vector3(), life: 0, maxLife: 0.35 });
     }
     this.sparkCursor = 0;
   }
 
   _initSkidMarks() {
-    // Persistent dark rubber skid segments on asphalt using pooled instanced quads
-    this.maxSkids = 700;
+    this.maxSkids = this.isMobile ? 400 : 700;
     this.skidCursor = 0;
     const skidGeo = new THREE.PlaneGeometry(0.32, 1.35);
     skidGeo.rotateX(-Math.PI / 2);
@@ -371,13 +408,17 @@ export class GameEngine {
     this.skidMesh = new THREE.InstancedMesh(skidGeo, skidMat, this.maxSkids);
     this.skidMesh.frustumCulled = false;
     const zeroM = new THREE.Matrix4().makeScale(0, 0, 0);
-    for (let i = 0; i < this.maxSkids; i++) {
-      this.skidMesh.setMatrixAt(i, zeroM);
-    }
+    for (let i = 0; i < this.maxSkids; i++) this.skidMesh.setMatrixAt(i, zeroM);
     this.skidMesh.instanceMatrix.needsUpdate = true;
     this.scene.add(this.skidMesh);
     this.skidTimer = 0;
     this.skidDummy = new THREE.Object3D();
+  }
+
+  _clearSkids() {
+    const zeroM = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < this.maxSkids; i++) this.skidMesh.setMatrixAt(i, zeroM);
+    this.skidMesh.instanceMatrix.needsUpdate = true;
   }
 
   _spawnSmoke(pos, intensity) {
@@ -426,166 +467,90 @@ export class GameEngine {
     this.skidMesh.instanceMatrix.needsUpdate = true;
   }
 
-  _snapCamera() {
-    const p = this.physics;
-    const back = new THREE.Vector3(-Math.sin(p.heading), 0, -Math.cos(p.heading));
-    this.camPos.copy(p.visualPos).addScaledVector(back, 7.6).add(new THREE.Vector3(0, 2.85, 0));
-    this.camLook.copy(p.visualPos).addScaledVector(back, -12).add(new THREE.Vector3(0, 1.15, 0));
-    this.camera.position.copy(this.camPos);
-    this.camera.lookAt(this.camLook);
+  // ---------------- PUBLIC API ----------------
+  selectVehicle(vehicleId, paintOverride = null) {
+    const v = getVehicleById(vehicleId);
+    this.currentVehicle = v;
+    this.currentPaint = paintOverride || v.defaultColor;
+
+    const pos = this.physics.visualPos.clone();
+    const quat = this.physics.orientation.clone();
+    this.scene.remove(this.car.root);
+    this.car = buildSportsCar(v, this.currentPaint);
+    this.car.root.position.copy(pos);
+    this.car.root.quaternion.copy(quat);
+    this.scene.add(this.car.root);
+
+    this.physics.setVehicleProfile(v);
+    this.audio.setEvMode(!!v.isEv);
+    this._spawnRivals();
+    this._emitHud(false);
+    return { vehicle: v, paintColor: this.currentPaint };
   }
 
-  _updateCamera(dt) {
-    const p = this.physics;
-
-    // Sleek hero 3/4 showcase orbit camera while Car Selector / Garage is open
-    if (this.garageOpen) {
-      this.garageAngle += dt * 0.22;
-      const d = this.currentVehicle.dims;
-      const radius = Math.max(7.2, d.length * 1.54);
-      const orbitHeading = p.heading + this.garageAngle + Math.PI * 0.16;
-      const camTarget = p.visualPos.clone().add(new THREE.Vector3(0, d.groundClearance + d.bodyHeight * 0.65, 0));
-      const desired = p.visualPos
-        .clone()
-        .add(new THREE.Vector3(Math.sin(orbitHeading) * radius, 2.05 + d.cabinHeight * 0.5, Math.cos(orbitHeading) * radius));
-      this.camPos.lerp(desired, 1 - Math.exp(-5.0 * dt));
-      this.camLook.lerp(camTarget, 1 - Math.exp(-6.0 * dt));
-      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, 46, 1 - Math.exp(-5 * dt));
-      this.camera.updateProjectionMatrix();
-      this.camera.position.copy(this.camPos);
-      this.camera.lookAt(this.camLook);
-      return;
-    }
-
-    const mode = CAMERA_MODES[this.cameraModeIndex];
-    const fwd = new THREE.Vector3(Math.sin(p.heading), 0, Math.cos(p.heading));
-    const right = new THREE.Vector3(Math.cos(p.heading), 0, -Math.sin(p.heading));
-    const speedFrac = THREE.MathUtils.clamp(p.speedKmh / 270, 0, 1);
-
-    // Dynamic Asphalt 8 FOV pull-back for blazing speed feel
-    const baseFov = mode === 'HOOD' ? 66 : mode === 'FAR' ? 60 : 58;
-    const targetFov = baseFov + speedFrac * 16.5 + (p.isNosActive ? 9.5 : 0);
-    this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 1 - Math.exp(-6.2 * dt));
-    this.camera.updateProjectionMatrix();
-
-    // Micro shake on NOS, very high speed, or guardrail scrape
-    const nosShake = p.isNosActive ? 0.14 : 0;
-    const spdShake = speedFrac > 0.7 ? (speedFrac - 0.7) * 0.12 : 0;
-    this.shakeAmount = Math.max(0, this.shakeAmount - dt * 2.8);
-    const totalShake = nosShake + spdShake + this.shakeAmount;
-    const sx = (Math.random() - 0.5) * totalShake;
-    const sy = (Math.random() - 0.5) * totalShake;
-
-    if (mode === 'HOOD') {
-      const hoodPos = new THREE.Vector3(0, 1.38, 0.95).applyQuaternion(p.orientation).add(p.visualPos);
-      const hoodLook = new THREE.Vector3(0, 1.25, 24).applyQuaternion(p.orientation).add(p.visualPos);
-      this.camera.position.copy(hoodPos).add(new THREE.Vector3(sx * 0.5, sy * 0.5, 0));
-      this.camera.lookAt(hoodLook);
-      return;
-    }
-
-    const dist = mode === 'FAR' ? 9.6 : 7.0;
-    const height = mode === 'FAR' ? 3.55 : 2.68;
-    const pullBack = dist + speedFrac * 1.15 + (p.isNosActive ? 0.75 : 0);
-    const lookAheadOffset = p.yawRate * 1.4; // Subtle look-ahead into turns!
-
-    // Drift tail offset swings camera smoothly outside drift arc
-    const driftSwing = THREE.MathUtils.clamp(p.lateralSpeed * 0.12, -1.35, 1.35);
-
-    const desiredPos = p.visualPos
-      .clone()
-      .addScaledVector(fwd, -pullBack)
-      .addScaledVector(right, driftSwing + lookAheadOffset * 0.4)
-      .add(new THREE.Vector3(0, height, 0));
-
-    const desiredLook = p.visualPos
-      .clone()
-      .addScaledVector(fwd, 11.5)
-      .addScaledVector(right, lookAheadOffset * 1.8)
-      .add(new THREE.Vector3(0, 1.18, 0));
-
-    const posLerp = 1 - Math.exp(-9.0 * dt);
-    const lookLerp = 1 - Math.exp(-13.5 * dt);
-    this.camPos.lerp(desiredPos, posLerp);
-    this.camLook.lerp(desiredLook, lookLerp);
-
-    // Subtle body-roll tilt on hard drifts
-    const targetRoll = THREE.MathUtils.clamp(-p.yawRate * 0.028, -0.055, 0.055);
-    this.camRoll = THREE.MathUtils.lerp(this.camRoll, targetRoll, 1 - Math.exp(-7 * dt));
-
-    this.camera.position.set(this.camPos.x + sx, this.camPos.y + sy, this.camPos.z);
-    this.camera.lookAt(this.camLook);
-    this.camera.rotateZ(this.camRoll);
+  setPaintColor(hex) {
+    this.currentPaint = hex;
+    this.car.setPaintColor(hex);
   }
 
-  _updateParticles(dt) {
-    for (const p of this.smokePool) {
-      if (!p.sprite.visible) continue;
-      p.life += dt;
-      if (p.life >= p.maxLife) {
-        p.sprite.visible = false;
-        continue;
-      }
-      const frac = p.life / p.maxLife;
-      p.sprite.position.addScaledVector(p.vel, dt);
-      const sz = 0.65 + frac * 2.5;
-      p.sprite.scale.set(sz, sz, 1);
-      p.sprite.material.opacity = (1 - frac) * 0.34;
-    }
+  cycleVehicle(dir = 1) {
+    const idx = VEHICLES.findIndex((v) => v.id === this.currentVehicle.id);
+    const next = VEHICLES[(idx + dir + VEHICLES.length) % VEHICLES.length];
+    return this.selectVehicle(next.id, next.defaultColor);
+  }
 
-    for (const p of this.sparkPool) {
-      if (!p.sprite.visible) continue;
-      p.life += dt;
-      if (p.life >= p.maxLife) {
-        p.sprite.visible = false;
-        continue;
-      }
-      const frac = p.life / p.maxLife;
-      p.vel.y -= 18 * dt;
-      p.sprite.position.addScaledVector(p.vel, dt);
-      p.sprite.material.opacity = 1 - frac;
-    }
+  selectTrack(trackId) {
+    const tr = getTrackById(trackId);
+    this.currentTrackId = tr.id;
+
+    this.scene.remove(this.track.group);
+    this.track = buildTrack(tr.id, this.maxAniso);
+    this.scene.add(this.track.group);
+    this._applyTrackMood();
+
+    this.physics.setTrack(this.track);
+    this._clearSkids();
+    this._spawnRivals();
+    this._snapCamera();
+    this._emitHud(true);
+    return tr;
+  }
+
+  startRace() {
+    this.audio.unlock();
+    this.physics.resetToStart();
+    this._clearSkids();
+    this._spawnRivals();
+    this.finishStandings = [];
+    this.phase = 'countdown';
+    this.countdownTimer = 3.2;
+    this.lastCountdownNum = 4;
+    this.nearMissTimer = 0;
+    this._snapCamera();
+    this._emitHud(true);
+  }
+
+  openGarage() {
+    this.phase = 'garage';
+    this.physics.resetToStart();
+    this._spawnRivals();
+    this.nearMissTimer = 0;
+    this._emitHud(true);
   }
 
   toggleTimeOfDay() {
     this.timeOfDay = this.timeOfDay === 'dusk' ? 'day' : 'dusk';
-    const isDay = this.timeOfDay === 'day';
-    this.track.setTimeOfDay(this.timeOfDay);
     this._rebuildEnvMap(this.timeOfDay);
-
-    if (isDay) {
-      this.skyMat.uniforms.topColor.value.setHex(0x1f6fb2);
-      this.skyMat.uniforms.midColor.value.setHex(0x63a4d8);
-      this.skyMat.uniforms.horizonColor.value.setHex(0xcbdbe8);
-      this.skyMat.uniforms.sunColor.value.setHex(0xfff1c9);
-      this.fog.color.setHex(0xb8ccd9);
-      this.fog.density = 0.00095;
-      this.scene.background.setHex(0x88b4d8);
-      this.hemiLight.color.setHex(0xe8f3ff);
-      this.hemiLight.groundColor.setHex(0x3a3f38);
-      this.hemiLight.intensity = 1.25;
-      this.dirLight.color.setHex(0xfff5e0);
-      this.dirLight.intensity = 2.4;
-      this.rimLight.intensity = 0.2;
-      this.renderer.toneMappingExposure = 1.02;
-      this.bloomPass.strength = 0.16;
-    } else {
-      this.skyMat.uniforms.topColor.value.setHex(0x050814);
-      this.skyMat.uniforms.midColor.value.setHex(0x101c36);
-      this.skyMat.uniforms.horizonColor.value.setHex(0x2d243b);
-      this.skyMat.uniforms.sunColor.value.setHex(0xff6b35);
-      this.fog.color.setHex(0x0b1020);
-      this.fog.density = 0.0017;
-      this.scene.background.setHex(0x080c18);
-      this.hemiLight.color.setHex(0x49689a);
-      this.hemiLight.groundColor.setHex(0x1a1c24);
-      this.hemiLight.intensity = 0.9;
-      this.dirLight.color.setHex(0x9fc2ff);
-      this.dirLight.intensity = 1.5;
-      this.rimLight.intensity = 0.45;
-      this.renderer.toneMappingExposure = 1.08;
-      this.bloomPass.strength = 0.34;
-    }
+    this._applyTrackMood();
+    const isDay = this.timeOfDay === 'day';
+    this.hemiLight.color.setHex(isDay ? 0xe8f3ff : 0x49689a);
+    this.hemiLight.groundColor.setHex(isDay ? 0x3a3f38 : 0x1a1c24);
+    this.hemiLight.intensity = isDay ? 1.25 : 0.9;
+    this.dirLight.color.setHex(isDay ? 0xfff5e0 : 0x9fc2ff);
+    this.dirLight.intensity = isDay ? 2.4 : 1.5;
+    this.rimLight.intensity = isDay ? 0.2 : 0.45;
+    this.renderer.toneMappingExposure = isDay ? 1.02 : 1.08;
+    this.bloomPass.strength = isDay ? 0.16 : 0.34;
     return this.timeOfDay;
   }
 
@@ -602,8 +567,12 @@ export class GameEngine {
   }
 
   resetCar() {
-    this.physics.resetToStart();
-    this._snapCamera();
+    if (this.phase === 'racing') {
+      this.startRace();
+    } else {
+      this.physics.resetToStart();
+      this._snapCamera();
+    }
   }
 
   setTouchInput(key, active) {
@@ -611,13 +580,13 @@ export class GameEngine {
     this.input[key] = active;
   }
 
+  setGyroSteer(val) {
+    this.input.gyroSteer = THREE.MathUtils.clamp(val, -1, 1);
+  }
+
   handleKeyDown(e) {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
       e.preventDefault();
-    }
-    if (this.garageOpen && ['KeyW', 'ArrowUp', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
-      this.garageOpen = false;
-      this.onHudUpdate?.({ garageOpen: false });
     }
     this.audio.unlock();
     switch (e.code) {
@@ -657,15 +626,13 @@ export class GameEngine {
         if (!e.repeat) this.toggleTimeOfDay();
         break;
       case 'BracketRight':
-        if (!e.repeat) {
-          const res = this.cycleVehicle(1);
-          this.onHudUpdate?.({ vehicleId: res.vehicle.id, paintColor: res.paintColor });
+        if (!e.repeat && this.phase !== 'finished') {
+          this.cycleVehicle(1);
         }
         break;
       case 'BracketLeft':
-        if (!e.repeat) {
-          const res = this.cycleVehicle(-1);
-          this.onHudUpdate?.({ vehicleId: res.vehicle.id, paintColor: res.paintColor });
+        if (!e.repeat && this.phase !== 'finished') {
+          this.cycleVehicle(-1);
         }
         break;
       default:
@@ -715,6 +682,276 @@ export class GameEngine {
     this.bloomPass.setSize(Math.max(1, Math.floor(w * bs)), Math.max(1, Math.floor(h * bs)));
   }
 
+  _updateRivals(dt) {
+    const p = this.physics;
+    const playerProgress = (p.lap - 1) + (p.trackSample ? (p.trackSample.t > 0.9 && !p.passedHalfway ? p.trackSample.t - 1 : p.trackSample.t) : 0);
+    const isRacing = this.phase === 'racing' || this.phase === 'finished';
+
+    for (const r of this.rivals) {
+      r.nearMissCooldown = Math.max(0, r.nearMissCooldown - dt);
+      const sample = this.track.sampleAtT(r.t);
+
+      if (isRacing) {
+        // Subtle rubber-banding so packs stay exciting!
+        const rProgress = (r.lap - 1) + (r.t > 0.9 && !r.passedHalfway ? r.t - 1 : r.t);
+        const diff = playerProgress - rProgress; // + means player ahead
+        const rubber = THREE.MathUtils.clamp(diff * 22, -7.5, 9.0);
+        const curveSlow = Math.min(20, Math.abs(sample.curvature) * 1800);
+        const targetSpd = Math.max(24, r.baseMaxMs + rubber - curveSlow);
+        r.speedMs = THREE.MathUtils.lerp(r.speedMs, targetSpd, 1 - Math.exp(-1.5 * dt));
+
+        // Gentle lane weaving across wide 4-lane highway
+        r.laneTimer -= dt;
+        if (r.laneTimer <= 0) {
+          r.laneTimer = 2.6 + Math.random() * 3.0;
+          r.laneTarget = (Math.random() - 0.5) * 11.2;
+        }
+        r.lateral = THREE.MathUtils.lerp(r.lateral, r.laneTarget, 1 - Math.exp(-1.8 * dt));
+
+        r.t = (r.t + (r.speedMs * dt) / this.track.totalLength) % 1;
+        if (r.t > 0.4 && r.t < 0.65) r.passedHalfway = true;
+        if (r.lastT > 0.85 && r.t < 0.15 && r.passedHalfway) {
+          r.lap += 1;
+          r.passedHalfway = false;
+          if (r.lap > TOTAL_LAPS && !r.finished) {
+            r.finished = true;
+            r.finishTimeMs = p.raceTime;
+          }
+        }
+        r.lastT = r.t;
+
+        // Player car-to-rival bump deflection + Near-Miss NOS bonus!
+        if (this.phase === 'racing') {
+          const dx = p.visualPos.x - r.worldPos.x;
+          const dz = p.visualPos.z - r.worldPos.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 2.85 && dist > 0.01) {
+            // Solid gentle bump deflection
+            const nx = dx / dist;
+            const nz = dz / dist;
+            const push = (2.85 - dist) * 0.6;
+            p.body.position.x += nx * push;
+            p.body.position.z += nz * push;
+            p.body.velocity.x += nx * 4.5;
+            p.body.velocity.z += nz * 4.5;
+            this.shakeAmount = Math.max(this.shakeAmount, 0.25);
+            this._spawnSparks(r.worldPos.clone().add(new THREE.Vector3(0, 0.6, 0)), new THREE.Vector3(nx, 0.3, nz), 8);
+            this.audio.playImpact(0.45);
+          } else if (dist < 6.4 && p.speedKmh > 90 && r.nearMissCooldown <= 0) {
+            // High-speed Near-Miss NOS refill!
+            r.nearMissCooldown = 3.2;
+            p.grantNos(0.18);
+            this.nearMissTimer = 1.35;
+            this.audio.playNearMiss();
+          }
+        }
+      } else {
+        r.speedMs = 0;
+      }
+
+      const nextSample = this.track.sampleAtT(r.t);
+      const pos = nextSample.pos.clone().addScaledVector(nextSample.right, r.lateral);
+      r.worldPos.copy(pos);
+      r.heading = Math.atan2(nextSample.tan.x, nextSample.tan.z);
+
+      const up = nextSample.up;
+      const fwd = nextSample.tan;
+      const right = new THREE.Vector3().crossVectors(up, fwd).normalize();
+      r.car.root.position.copy(pos);
+      r.car.root.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, fwd));
+
+      r.car.updateVisuals({
+        speed: r.speedMs,
+        steerAngle: THREE.MathUtils.clamp(-nextSample.curvature * 24, -0.35, 0.35),
+        isBraking: false,
+        isNos: r.speedMs > 62,
+        pitch: 0,
+        roll: 0,
+        dt,
+        isDay: this.timeOfDay === 'day',
+      });
+    }
+
+    // Rank all 4 racers
+    const racers = [
+      {
+        name: this.currentVehicle.shortName,
+        isPlayer: true,
+        progress: playerProgress,
+        timeMs: p.raceTime,
+        lap: Math.min(TOTAL_LAPS, p.lap),
+      },
+      ...this.rivals.map((r) => ({
+        name: r.name,
+        isPlayer: false,
+        progress: (r.lap - 1) + (r.t > 0.9 && !r.passedHalfway ? r.t - 1 : r.t),
+        timeMs: r.finishTimeMs ?? p.raceTime,
+        lap: Math.min(TOTAL_LAPS, r.lap),
+      })),
+    ];
+    racers.sort((a, b) => b.progress - a.progress);
+    this.position = racers.findIndex((x) => x.isPlayer) + 1;
+    this._standingsCache = racers;
+  }
+
+  _snapCamera() {
+    const p = this.physics;
+    const back = new THREE.Vector3(-Math.sin(p.heading), 0, -Math.cos(p.heading));
+    this.camPos.copy(p.visualPos).addScaledVector(back, 7.6).add(new THREE.Vector3(0, 2.85, 0));
+    this.camLook.copy(p.visualPos).addScaledVector(back, -12).add(new THREE.Vector3(0, 1.15, 0));
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+  }
+
+  _updateCamera(dt) {
+    const p = this.physics;
+
+    if (this.phase === 'garage' || this.phase === 'finished') {
+      this.garageAngle += dt * 0.22;
+      const d = this.currentVehicle.dims;
+      const radius = Math.max(7.2, d.length * 1.54);
+      const orbitHeading = p.heading + this.garageAngle + Math.PI * 0.16;
+      const camTarget = p.visualPos.clone().add(new THREE.Vector3(0, d.groundClearance + d.bodyHeight * 0.65, 0));
+      const desired = p.visualPos
+        .clone()
+        .add(new THREE.Vector3(Math.sin(orbitHeading) * radius, 2.05 + d.cabinHeight * 0.5, Math.cos(orbitHeading) * radius));
+      this.camPos.lerp(desired, 1 - Math.exp(-5.0 * dt));
+      this.camLook.lerp(camTarget, 1 - Math.exp(-6.0 * dt));
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, 46, 1 - Math.exp(-5 * dt));
+      this.camera.updateProjectionMatrix();
+      this.camera.position.copy(this.camPos);
+      this.camera.lookAt(this.camLook);
+      return;
+    }
+
+    const mode = CAMERA_MODES[this.cameraModeIndex];
+    const fwd = new THREE.Vector3(Math.sin(p.heading), 0, Math.cos(p.heading));
+    const right = new THREE.Vector3(Math.cos(p.heading), 0, -Math.sin(p.heading));
+    const speedFrac = THREE.MathUtils.clamp(p.speedKmh / 270, 0, 1);
+
+    const baseFov = mode === 'HOOD' ? 66 : mode === 'FAR' ? 60 : 58;
+    const targetFov = baseFov + speedFrac * 16.5 + (p.isNosActive ? 9.5 : 0);
+    this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 1 - Math.exp(-6.2 * dt));
+    this.camera.updateProjectionMatrix();
+
+    const nosShake = p.isNosActive ? 0.14 : 0;
+    const spdShake = speedFrac > 0.7 ? (speedFrac - 0.7) * 0.12 : 0;
+    this.shakeAmount = Math.max(0, this.shakeAmount - dt * 2.8);
+    const totalShake = nosShake + spdShake + this.shakeAmount;
+    const sx = (Math.random() - 0.5) * totalShake;
+    const sy = (Math.random() - 0.5) * totalShake;
+
+    if (mode === 'HOOD') {
+      const hoodPos = new THREE.Vector3(0, 1.38, 0.95).applyQuaternion(p.orientation).add(p.visualPos);
+      const hoodLook = new THREE.Vector3(0, 1.25, 24).applyQuaternion(p.orientation).add(p.visualPos);
+      this.camera.position.copy(hoodPos).add(new THREE.Vector3(sx * 0.5, sy * 0.5, 0));
+      this.camera.lookAt(hoodLook);
+      return;
+    }
+
+    const dist = mode === 'FAR' ? 9.6 : 7.0;
+    const height = mode === 'FAR' ? 3.55 : 2.68;
+    const pullBack = dist + speedFrac * 1.15 + (p.isNosActive ? 0.75 : 0);
+    const lookAheadOffset = p.yawRate * 1.4;
+    const driftSwing = THREE.MathUtils.clamp(p.lateralSpeed * 0.12, -1.35, 1.35);
+
+    const desiredPos = p.visualPos
+      .clone()
+      .addScaledVector(fwd, -pullBack)
+      .addScaledVector(right, driftSwing + lookAheadOffset * 0.4)
+      .add(new THREE.Vector3(0, height, 0));
+
+    const desiredLook = p.visualPos
+      .clone()
+      .addScaledVector(fwd, 11.5)
+      .addScaledVector(right, lookAheadOffset * 1.8)
+      .add(new THREE.Vector3(0, 1.18, 0));
+
+    this.camPos.lerp(desiredPos, 1 - Math.exp(-9.0 * dt));
+    this.camLook.lerp(desiredLook, 1 - Math.exp(-13.5 * dt));
+
+    const targetRoll = THREE.MathUtils.clamp(-p.yawRate * 0.028, -0.055, 0.055);
+    this.camRoll = THREE.MathUtils.lerp(this.camRoll, targetRoll, 1 - Math.exp(-7 * dt));
+
+    this.camera.position.set(this.camPos.x + sx, this.camPos.y + sy, this.camPos.z);
+    this.camera.lookAt(this.camLook);
+    this.camera.rotateZ(this.camRoll);
+  }
+
+  _updateParticles(dt) {
+    for (const p of this.smokePool) {
+      if (!p.sprite.visible) continue;
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        p.sprite.visible = false;
+        continue;
+      }
+      const frac = p.life / p.maxLife;
+      p.sprite.position.addScaledVector(p.vel, dt);
+      const sz = 0.65 + frac * 2.5;
+      p.sprite.scale.set(sz, sz, 1);
+      p.sprite.material.opacity = (1 - frac) * 0.34;
+    }
+
+    for (const p of this.sparkPool) {
+      if (!p.sprite.visible) continue;
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        p.sprite.visible = false;
+        continue;
+      }
+      const frac = p.life / p.maxLife;
+      p.vel.y -= 18 * dt;
+      p.sprite.position.addScaledVector(p.vel, dt);
+      p.sprite.material.opacity = 1 - frac;
+    }
+  }
+
+  _emitHud(includeMinimap = false) {
+    const p = this.physics;
+    const payload = {
+      phase: this.phase,
+      countdownText:
+        this.phase === 'countdown'
+          ? this.countdownTimer > 0.2
+            ? String(Math.ceil(this.countdownTimer))
+            : 'GO!'
+          : '',
+      speedKmh: Math.round(p.speedKmh),
+      gear: p.gear,
+      rpmNorm: p.rpmNorm,
+      nos: p.nos,
+      sector: p.trackSample ? p.trackSample.sector : this.track.trackDef.sectors[0].name,
+      lap: Math.min(TOTAL_LAPS, p.lap),
+      totalLaps: TOTAL_LAPS,
+      position: this.position,
+      raceTimeMs: p.raceTime,
+      currentLapMs: p.currentLapMs,
+      bestLapMs: p.bestLapMs,
+      standings: this.finishStandings.length ? this.finishStandings : this._standingsCache || [],
+      carMapPos: this.track.worldToMinimap(p.visualPos.x, p.visualPos.z),
+      carHeading: p.heading,
+      rivalMapDots: this.rivals.map((r) => ({
+        pos: this.track.worldToMinimap(r.worldPos.x, r.worldPos.z),
+        color: r.paint,
+      })),
+      timeOfDay: this.timeOfDay,
+      cameraMode: CAMERA_MODES[this.cameraModeIndex],
+      isDrifting: p.driftAmount > 0.25,
+      driftMeters: Math.round(this.driftMeters),
+      isNosActive: p.isNosActive,
+      nearMissActive: this.nearMissTimer > 0,
+      muted: this.audio.muted,
+      vehicleId: this.currentVehicle.id,
+      paintColor: this.currentPaint,
+      trackId: this.currentTrackId,
+    };
+    if (includeMinimap) {
+      payload.minimapPoints = this.track.minimapPoints;
+    }
+    this.onHudUpdate?.(payload);
+  }
+
   _loop(now) {
     if (this.disposed) return;
     this.rafId = requestAnimationFrame((t) => this._loop(t));
@@ -723,37 +960,66 @@ export class GameEngine {
     this.lastTime = now;
     const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
 
-    // Step physics
-    this.physics.step(dt, this.input);
+    this.nearMissTimer = Math.max(0, this.nearMissTimer - dt);
+
+    // Handle 3... 2... 1... GO! countdown
+    if (this.phase === 'countdown') {
+      this.countdownTimer -= dt;
+      const num = Math.ceil(this.countdownTimer);
+      if (num < this.lastCountdownNum && num >= 1 && num <= 3) {
+        this.lastCountdownNum = num;
+        this.audio.playCountdownBeep(false);
+      }
+      if (this.countdownTimer <= 0) {
+        this.phase = 'racing';
+        this.audio.playCountdownBeep(true);
+      }
+    }
+
+    // Step player physics
+    const frozen = this.phase === 'garage' || this.phase === 'countdown' || this.phase === 'finished';
+    this.physics.step(dt, { ...this.input, frozen });
     const p = this.physics;
 
-    // Sync car mesh
+    // Lap chime / 3-lap Finish transition!
+    if (p.lapCompletedFlag && this.phase === 'racing') {
+      if (p.lap > TOTAL_LAPS) {
+        this.phase = 'finished';
+        this.finishStandings = [...(this._standingsCache || [])];
+        this.audio.playLapChime(true);
+        this._emitHud(false);
+      } else {
+        this.audio.playLapChime(false);
+      }
+    }
+
+    // Update AI rivals
+    this._updateRivals(dt);
+
+    // Sync player car mesh
     this.car.root.position.copy(p.visualPos);
     this.car.root.quaternion.copy(p.orientation);
     this.car.updateVisuals({
       speed: p.forwardSpeed,
       steerAngle: p.steerAngle,
       isBraking: p.isBraking,
-      isNos: p.isNosActive,
+      isNos: p.isNosActive && !frozen,
       pitch: p.pitch,
       roll: p.roll,
       dt,
       isDay: this.timeOfDay === 'day',
     });
 
-    // Guardrail impact feedback (sparks + camera shake + audio thud)
-    if (p.lastImpact) {
+    if (p.lastImpact && this.phase === 'racing') {
       this._spawnSparks(p.lastImpact.pos, p.lastImpact.normal, 12);
       this.shakeAmount = Math.max(this.shakeAmount, 0.35 * p.lastImpact.strength);
       this.audio.playImpact(p.lastImpact.strength);
     }
 
-    // Tire smoke, drift distance & persistent asphalt skid marks during drift
-    if (p.driftAmount > 0.22 && p.speedKmh > 30) {
+    if (p.driftAmount > 0.22 && p.speedKmh > 30 && this.phase === 'racing') {
       this.driftMeters += p.speedMs * dt;
       this.smokeSpawnTimer += dt;
-      const smokeInterval = this.isMobile ? 0.055 : 0.032;
-      if (this.smokeSpawnTimer > smokeInterval) {
+      if (this.smokeSpawnTimer > (this.isMobile ? 0.055 : 0.032)) {
         this.smokeSpawnTimer = 0;
         for (const off of this.car.rearWheelOffsets) {
           const wp = off.clone().applyQuaternion(p.orientation).add(p.visualPos);
@@ -770,7 +1036,6 @@ export class GameEngine {
       this.driftMeters = 0;
     }
 
-    // Directional shadow frustum follows the car smoothly
     const isDay = this.timeOfDay === 'day';
     this.dirLight.position.set(
       p.visualPos.x + (isDay ? 75 : 55),
@@ -779,51 +1044,25 @@ export class GameEngine {
     );
     this.dirLight.target.position.copy(p.visualPos);
 
-    // Animate water & particles
     this.track.update(dt);
     this._updateParticles(dt);
-
-    // Update chase camera
     this._updateCamera(dt);
 
-    // Update procedural audio engine
     this.audio.update({
       rpmNorm: p.rpmNorm,
       gear: p.gear,
       throttle: this.input.throttle ? 1 : 0,
-      driftAmount: p.driftAmount,
-      isNos: p.isNosActive,
+      driftAmount: this.phase === 'racing' ? p.driftAmount : 0,
+      isNos: p.isNosActive && !frozen,
       speedKmh: p.speedKmh,
     });
 
-    // Render via ACES + conservative UnrealBloomPass
     this.composer.render();
 
-    // Throttled HUD state emission (~25 Hz)
     this.hudTimer += dt;
     if (this.hudTimer >= 0.04) {
       this.hudTimer = 0;
-      this.onHudUpdate?.({
-        speedKmh: Math.round(p.speedKmh),
-        gear: p.gear,
-        rpmNorm: p.rpmNorm,
-        nos: p.nos,
-        sector: p.trackSample ? p.trackSample.sector : 'SHRI ANNAPURNA STRAIGHT',
-        lap: p.lap,
-        currentLapMs: p.currentLapMs,
-        bestLapMs: p.bestLapMs,
-        carMapPos: this.track.worldToMinimap(p.visualPos.x, p.visualPos.z),
-        carHeading: p.heading,
-        timeOfDay: this.timeOfDay,
-        cameraMode: CAMERA_MODES[this.cameraModeIndex],
-        isDrifting: p.driftAmount > 0.25,
-        driftMeters: Math.round(this.driftMeters),
-        isNosActive: p.isNosActive,
-        muted: this.audio.muted,
-        vehicleId: this.currentVehicle.id,
-        paintColor: this.currentPaint,
-        garageOpen: this.garageOpen,
-      });
+      this._emitHud(false);
     }
   }
 
