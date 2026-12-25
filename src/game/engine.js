@@ -1167,23 +1167,30 @@ export class GameEngine {
 
   _updateCamera(dt) {
     const p = this.physics;
+    const isPortrait = this.camera.aspect < 0.92;
+    const portraitFovBoost = isPortrait
+      ? THREE.MathUtils.clamp((0.92 - this.camera.aspect) * 44, 0, 22)
+      : 0;
 
     if (this.phase === 'garage') {
       // Cinematic Live B-Roll camera sweeping smoothly around the cruising hero car!
       this.garageAngle += dt * 0.18;
       const d = this.currentVehicle.dims;
-      const radius = Math.max(7.6, d.length * 1.62) + Math.sin(this.garageAngle * 0.65) * 1.1;
+      const baseR = Math.max(7.6, d.length * 1.62) + Math.sin(this.garageAngle * 0.65) * 1.1;
+      const radius = isPortrait ? baseR * 1.48 : baseR;
       const orbitHeading = p.heading + Math.PI * 0.72 + Math.sin(this.garageAngle * 0.9) * 0.75;
       this._vLook.copy(p.visualPos);
-      this._vLook.y += d.groundClearance + d.bodyHeight * 0.72;
+      // Shift look target down slightly in portrait so car frames nicely in the upper-middle window!
+      this._vLook.y += d.groundClearance + d.bodyHeight * (isPortrait ? -0.35 : 0.72);
       this._vPos.set(
         p.visualPos.x + Math.sin(orbitHeading) * radius,
-        p.visualPos.y + 1.85 + d.cabinHeight * 0.45 + Math.cos(this.garageAngle * 0.5) * 0.35,
+        p.visualPos.y + (isPortrait ? 3.2 : 1.85) + d.cabinHeight * 0.45 + Math.cos(this.garageAngle * 0.5) * 0.35,
         p.visualPos.z + Math.cos(orbitHeading) * radius
       );
       this.camPos.lerp(this._vPos, 1 - Math.exp(-4.5 * dt));
       this.camLook.lerp(this._vLook, 1 - Math.exp(-6.5 * dt));
-      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, 48, 1 - Math.exp(-4 * dt));
+      const targetGarageFov = isPortrait ? 60 : 48;
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetGarageFov, 1 - Math.exp(-4 * dt));
       this.camera.updateProjectionMatrix();
       this.camera.position.copy(this.camPos);
       this.camera.lookAt(this.camLook);
@@ -1193,18 +1200,19 @@ export class GameEngine {
     if (this.phase === 'finished') {
       this.garageAngle += dt * 0.22;
       const d = this.currentVehicle.dims;
-      const radius = Math.max(7.2, d.length * 1.54);
+      const radius = Math.max(7.2, d.length * 1.54) * (isPortrait ? 1.38 : 1.0);
       const orbitHeading = p.heading + this.garageAngle + Math.PI * 0.16;
       this._vLook.copy(p.visualPos);
       this._vLook.y += d.groundClearance + d.bodyHeight * 0.65;
       this._vPos.set(
         p.visualPos.x + Math.sin(orbitHeading) * radius,
-        p.visualPos.y + 2.05 + d.cabinHeight * 0.5,
+        p.visualPos.y + (isPortrait ? 2.8 : 2.05) + d.cabinHeight * 0.5,
         p.visualPos.z + Math.cos(orbitHeading) * radius
       );
       this.camPos.lerp(this._vPos, 1 - Math.exp(-5.0 * dt));
       this.camLook.lerp(this._vLook, 1 - Math.exp(-6.0 * dt));
-      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, 46, 1 - Math.exp(-5 * dt));
+      const finishFov = isPortrait ? 58 : 46;
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, finishFov, 1 - Math.exp(-5 * dt));
       this.camera.updateProjectionMatrix();
       this.camera.position.copy(this.camPos);
       this.camera.lookAt(this.camLook);
@@ -1218,8 +1226,8 @@ export class GameEngine {
     const right = this._vRight;
     const speedFrac = THREE.MathUtils.clamp(p.speedKmh / 270, 0, 1);
 
-    const baseFov = mode === 'HOOD' ? 66 : mode === 'FAR' ? 60 : 58;
-    const targetFov = baseFov + speedFrac * 16.5 + (p.isNosActive ? 9.5 : 0);
+    const baseFov = (mode === 'HOOD' ? 66 : mode === 'FAR' ? 60 : 58) + portraitFovBoost;
+    const targetFov = baseFov + speedFrac * (isPortrait ? 11.5 : 16.5) + (p.isNosActive ? 8.5 : 0);
     this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 1 - Math.exp(-6.2 * dt));
     this.camera.updateProjectionMatrix();
 
@@ -1231,33 +1239,36 @@ export class GameEngine {
     const sy = (Math.random() - 0.5) * totalShake;
 
     if (mode === 'HOOD') {
-      const hoodPos = new THREE.Vector3(0, 1.38, 0.95).applyQuaternion(p.orientation).add(p.visualPos);
-      const hoodLook = new THREE.Vector3(0, 1.25, 24).applyQuaternion(p.orientation).add(p.visualPos);
-      this.camera.position.copy(hoodPos).add(new THREE.Vector3(sx * 0.5, sy * 0.5, 0));
-      this.camera.lookAt(hoodLook);
+      this._vPos.set(0, 1.38, 0.95).applyQuaternion(p.orientation).add(p.visualPos);
+      this._vLook.set(0, 1.25, 24).applyQuaternion(p.orientation).add(p.visualPos);
+      this.camera.position.set(this._vPos.x + sx * 0.5, this._vPos.y + sy * 0.5, this._vPos.z);
+      this.camera.lookAt(this._vLook);
       return;
     }
 
-    const dist = mode === 'FAR' ? 9.6 : 7.0;
-    const height = mode === 'FAR' ? 3.55 : 2.68;
+    const baseDist = mode === 'FAR' ? 9.6 : 7.0;
+    const baseHeight = mode === 'FAR' ? 3.55 : 2.68;
+    const dist = baseDist + (isPortrait ? 2.4 : 0);
+    const height = baseHeight + (isPortrait ? 1.55 : 0);
     const pullBack = dist + speedFrac * 1.15 + (p.isNosActive ? 0.75 : 0);
-    const lookAheadOffset = p.yawRate * 1.4;
+    const lookAheadOffset = p.yawRate * (isPortrait ? 1.1 : 1.4);
     const driftSwing = THREE.MathUtils.clamp(p.lateralSpeed * 0.12, -1.35, 1.35);
 
-    const desiredPos = p.visualPos
-      .clone()
+    this._vPos
+      .copy(p.visualPos)
       .addScaledVector(fwd, -pullBack)
-      .addScaledVector(right, driftSwing + lookAheadOffset * 0.4)
-      .add(new THREE.Vector3(0, height, 0));
+      .addScaledVector(right, driftSwing + lookAheadOffset * 0.4);
+    this._vPos.y += height;
 
-    const desiredLook = p.visualPos
-      .clone()
-      .addScaledVector(fwd, 11.5)
-      .addScaledVector(right, lookAheadOffset * 1.8)
-      .add(new THREE.Vector3(0, 1.18, 0));
+    this._vLook
+      .copy(p.visualPos)
+      .addScaledVector(fwd, isPortrait ? 16.5 : 11.5)
+      .addScaledVector(right, lookAheadOffset * 1.8);
+    // In portrait, look slightly lower so the ENTIRE car, taillights & NOS flames sit cleanly ABOVE the bottom controls!
+    this._vLook.y += isPortrait ? -1.35 : 1.18;
 
-    this.camPos.lerp(desiredPos, 1 - Math.exp(-9.0 * dt));
-    this.camLook.lerp(desiredLook, 1 - Math.exp(-13.5 * dt));
+    this.camPos.lerp(this._vPos, 1 - Math.exp(-9.0 * dt));
+    this.camLook.lerp(this._vLook, 1 - Math.exp(-13.5 * dt));
 
     const targetRoll = THREE.MathUtils.clamp(-p.yawRate * 0.028, -0.055, 0.055);
     this.camRoll = THREE.MathUtils.lerp(this.camRoll, targetRoll, 1 - Math.exp(-7 * dt));

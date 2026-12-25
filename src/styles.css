@@ -1464,6 +1464,204 @@ body,
   }
 }
 
+/* First-Class Two-Handed Mobile Portrait Layout (no forced landscape!) */
+@media (orientation: portrait) and (max-width: 760px) {
+  .hud-layer {
+    padding:
+      max(12px, env(safe-area-inset-top))
+      max(12px, env(safe-area-inset-right))
+      max(14px, env(safe-area-inset-bottom))
+      max(12px, env(safe-area-inset-left));
+  }
+  .hud-top {
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .hud-top-left {
+    gap: 8px;
+  }
+  .minimap-card {
+    width: 64px;
+    height: 64px;
+    padding: 4px;
+    border-radius: 10px;
+  }
+  .sector-block {
+    display: none;
+  }
+  .hud-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 5px;
+    margin-left: auto;
+  }
+  .hud-btn {
+    padding: 6px 8px;
+    font-size: 9.5px;
+    letter-spacing: 0.06em;
+  }
+  .timer-pill {
+    order: 3;
+    width: 100%;
+    padding: 6px 12px;
+    gap: 12px;
+    justify-content: space-around;
+  }
+  .timer-stat .val {
+    font-size: 14px;
+  }
+  .status-center {
+    top: 24%;
+  }
+  .hud-bottom {
+    justify-content: flex-start;
+    padding-bottom: 86px;
+  }
+  .speed-cluster {
+    min-width: 196px;
+    max-width: 244px;
+    padding: 6px 10px 7px;
+    border-radius: 10px;
+    background: rgba(8, 12, 24, 0.58);
+  }
+  .speed-row {
+    margin-bottom: 5px;
+    gap: 10px;
+  }
+  .gear-box {
+    min-width: 36px;
+    padding: 2px 6px;
+  }
+  .gear-val {
+    font-size: 18px;
+  }
+  .speed-num {
+    font-size: 28px;
+  }
+  .rpm-bar {
+    margin-bottom: 5px;
+    gap: 2px;
+  }
+  .rpm-seg {
+    height: 5px;
+  }
+  .nos-track {
+    height: 5px;
+  }
+  .touch-controls {
+    display: flex;
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(14px, env(safe-area-inset-bottom));
+    align-items: flex-end;
+  }
+  .touch-left {
+    gap: 12px;
+    padding-bottom: 4px;
+  }
+  .touch-left .touch-btn.steer {
+    width: 68px;
+    height: 68px;
+    font-size: 20px;
+  }
+  /* Ergonomic right-thumb triangle cluster: NOS above BRK/GAS so thumbs never crowd! */
+  .touch-right {
+    display: grid;
+    grid-template-columns: 62px 74px;
+    grid-template-rows: 54px 72px;
+    gap: 8px;
+    align-items: end;
+    justify-items: end;
+  }
+  .touch-btn.nos-btn {
+    grid-column: 1 / span 2;
+    grid-row: 1;
+    width: 62px;
+    height: 54px;
+    border-radius: 16px;
+    font-size: 20px;
+  }
+  .touch-btn.brake-btn {
+    grid-column: 1;
+    grid-row: 2;
+    width: 62px;
+    height: 64px;
+    font-size: 12px;
+  }
+  .touch-btn.gas-btn {
+    grid-column: 2;
+    grid-row: 2;
+    width: 74px;
+    height: 74px;
+    font-size: 13px;
+  }
+  /* Clean Portrait Start / Garage screen leaving generous car B-roll window */
+  .hero-title-banner {
+    top: max(58px, calc(env(safe-area-inset-top) + 46px));
+  }
+  .hero-main-title {
+    font-size: 28px;
+  }
+  .hero-kicker {
+    font-size: 8px;
+    letter-spacing: 0.18em;
+  }
+  .garage-overlay {
+    gap: 8px;
+  }
+  .garage-mid {
+    gap: 8px;
+  }
+  .garage-info-card {
+    padding: 10px 12px;
+  }
+  .car-nav-row {
+    margin-bottom: 6px;
+  }
+  .garage-car-name {
+    font-size: 17px;
+  }
+  .garage-tagline {
+    display: none;
+  }
+  .swatch-row {
+    margin-bottom: 8px;
+  }
+  .stat-grid {
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+  .weather-row.season-4 {
+    margin-bottom: 8px;
+  }
+  .map-picker-card {
+    padding: 8px;
+  }
+  .map-picker-title {
+    margin-bottom: 5px;
+  }
+  .map-list {
+    gap: 6px;
+  }
+  .map-chip {
+    width: 158px;
+    padding: 6px 8px;
+  }
+  .record-bar {
+    font-size: 9px;
+    margin-top: 6px;
+    padding-top: 5px;
+  }
+  .roster-strip {
+    padding: 2px 0 4px;
+  }
+  .roster-chip {
+    min-width: 82px;
+    padding: 6px 8px;
+  }
+}
+
 @media (orientation: landscape) and (max-height: 500px) {
   .hud-bottom {
     padding-bottom: 0;
