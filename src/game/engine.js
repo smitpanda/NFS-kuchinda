@@ -5,6 +5,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { buildTrack } from './track.js';
 import { buildSportsCar } from './car.js';
+import { VEHICLES, getVehicleById } from './vehicles.js';
 import { CarPhysics } from './physics.js';
 import { RacingAudio } from './audio.js';
 import { createGlowSprite, createSmokeSprite } from './textures.js';
@@ -19,6 +20,10 @@ export class GameEngine {
     this.rafId = null;
     this.timeOfDay = 'dusk';
     this.cameraModeIndex = 0;
+    this.garageOpen = true; // Opens on sleek start showcase camera!
+    this.garageAngle = 0.62;
+    this.currentVehicle = VEHICLES[0];
+    this.currentPaint = this.currentVehicle.defaultColor;
 
     this.input = {
       throttle: false,
@@ -51,6 +56,13 @@ export class GameEngine {
     this.scene.background = new THREE.Color(0x080c18);
 
     this.skyMat = this._createSkyDome();
+
+    // ---------------- PROCEDURAL PMREM REFLECTION STUDIO ----------------
+    // Gives clearcoat metallic car paint, chrome rims & glass crisp dusk/day reflections
+    this.pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.pmrem.compileEquirectangularShader();
+    this.envRenderTarget = null;
+    this._rebuildEnvMap('dusk');
 
     // ---------------- CAMERA ----------------
     const aspect = container.clientWidth / Math.max(1, container.clientHeight);
@@ -103,10 +115,11 @@ export class GameEngine {
     this.track = buildTrack(maxAniso);
     this.scene.add(this.track.group);
 
-    this.car = buildSportsCar();
+    this.car = buildSportsCar(this.currentVehicle, this.currentPaint);
     this.scene.add(this.car.root);
 
     this.physics = new CarPhysics(this.track);
+    this.physics.setVehicleProfile(this.currentVehicle);
     this.audio = new RacingAudio();
 
     // ---------------- PARTICLES & PERSISTENT SKID MARKS ----------------
@@ -145,10 +158,97 @@ export class GameEngine {
       cameraMode: CAMERA_MODES[this.cameraModeIndex],
       isDrifting: false,
       isNosActive: false,
+      vehicleId: this.currentVehicle.id,
+      paintColor: this.currentPaint,
     });
 
     this.lastTime = performance.now();
     this._loop(this.lastTime);
+  }
+
+  _rebuildEnvMap(mode) {
+    const isDay = mode === 'day';
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(isDay ? 0x8bb6da : 0x0b1224);
+
+    // Overhead studio light strip (creates razor-sharp hood/roof clearcoat reflection lines!)
+    const stripGeo = new THREE.PlaneGeometry(18, 2.2);
+    const stripMat = new THREE.MeshBasicMaterial({
+      color: isDay ? 0xffffff : 0xdbeeff,
+      side: THREE.DoubleSide,
+    });
+    const topStrip1 = new THREE.Mesh(stripGeo, stripMat);
+    topStrip1.position.set(0, 8, 2);
+    topStrip1.rotation.x = Math.PI / 2;
+    envScene.add(topStrip1);
+
+    // Horizon sunset / warm sodium streetlamp rim reflection
+    const warmPanel = new THREE.Mesh(
+      new THREE.PlaneGeometry(24, 5),
+      new THREE.MeshBasicMaterial({ color: isDay ? 0xfff3d1 : 0xff7b2e, side: THREE.DoubleSide })
+    );
+    warmPanel.position.set(-10, 1.5, -10);
+    warmPanel.lookAt(0, 0, 0);
+    envScene.add(warmPanel);
+
+    // Cyan neon gantry reflection strip
+    const cyanPanel = new THREE.Mesh(
+      new THREE.PlaneGeometry(16, 2.4),
+      new THREE.MeshBasicMaterial({ color: isDay ? 0xc2e6ff : 0x00e5ff, side: THREE.DoubleSide })
+    );
+    cyanPanel.position.set(10, 2.5, -8);
+    cyanPanel.lookAt(0, 0, 0);
+    envScene.add(cyanPanel);
+
+    // Soft side fill reflection
+    const sidePanel = new THREE.Mesh(
+      new THREE.PlaneGeometry(22, 4),
+      new THREE.MeshBasicMaterial({ color: isDay ? 0xe6f2ff : 0x4f75b5, side: THREE.DoubleSide })
+    );
+    sidePanel.position.set(10, 1.5, 10);
+    sidePanel.lookAt(0, 0, 0);
+    envScene.add(sidePanel);
+
+    const nextRT = this.pmrem.fromScene(envScene, 0.035);
+    if (this.envRenderTarget) this.envRenderTarget.dispose();
+    this.envRenderTarget = nextRT;
+    this.scene.environment = nextRT.texture;
+  }
+
+  selectVehicle(vehicleId, paintOverride = null) {
+    const v = getVehicleById(vehicleId);
+    this.currentVehicle = v;
+    this.currentPaint = paintOverride || v.defaultColor;
+
+    // Swap sculpted 3D car cleanly while preserving exact track position & momentum
+    const pos = this.physics.visualPos.clone();
+    const quat = this.physics.orientation.clone();
+    this.scene.remove(this.car.root);
+    this.car = buildSportsCar(v, this.currentPaint);
+    this.car.root.position.copy(pos);
+    this.car.root.quaternion.copy(quat);
+    this.scene.add(this.car.root);
+
+    this.physics.setVehicleProfile(v);
+    return { vehicle: v, paintColor: this.currentPaint };
+  }
+
+  setPaintColor(hex) {
+    this.currentPaint = hex;
+    this.car.setPaintColor(hex);
+  }
+
+  cycleVehicle(dir = 1) {
+    const idx = VEHICLES.findIndex((v) => v.id === this.currentVehicle.id);
+    const next = VEHICLES[(idx + dir + VEHICLES.length) % VEHICLES.length];
+    return this.selectVehicle(next.id, next.defaultColor);
+  }
+
+  setGarageOpen(open) {
+    this.garageOpen = open;
+    if (!open) {
+      this._snapCamera();
+    }
   }
 
   _createSkyDome() {
@@ -328,6 +428,26 @@ export class GameEngine {
 
   _updateCamera(dt) {
     const p = this.physics;
+
+    // Sleek hero 3/4 showcase orbit camera while Car Selector / Garage is open
+    if (this.garageOpen) {
+      this.garageAngle += dt * 0.22;
+      const d = this.currentVehicle.dims;
+      const radius = Math.max(7.2, d.length * 1.54);
+      const orbitHeading = p.heading + this.garageAngle + Math.PI * 0.16;
+      const camTarget = p.visualPos.clone().add(new THREE.Vector3(0, d.groundClearance + d.bodyHeight * 0.65, 0));
+      const desired = p.visualPos
+        .clone()
+        .add(new THREE.Vector3(Math.sin(orbitHeading) * radius, 2.05 + d.cabinHeight * 0.5, Math.cos(orbitHeading) * radius));
+      this.camPos.lerp(desired, 1 - Math.exp(-5.0 * dt));
+      this.camLook.lerp(camTarget, 1 - Math.exp(-6.0 * dt));
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, 46, 1 - Math.exp(-5 * dt));
+      this.camera.updateProjectionMatrix();
+      this.camera.position.copy(this.camPos);
+      this.camera.lookAt(this.camLook);
+      return;
+    }
+
     const mode = CAMERA_MODES[this.cameraModeIndex];
     const fwd = new THREE.Vector3(Math.sin(p.heading), 0, Math.cos(p.heading));
     const right = new THREE.Vector3(Math.cos(p.heading), 0, -Math.sin(p.heading));
@@ -422,6 +542,7 @@ export class GameEngine {
     this.timeOfDay = this.timeOfDay === 'dusk' ? 'day' : 'dusk';
     const isDay = this.timeOfDay === 'day';
     this.track.setTimeOfDay(this.timeOfDay);
+    this._rebuildEnvMap(this.timeOfDay);
 
     if (isDay) {
       this.skyMat.uniforms.topColor.value.setHex(0x1f6fb2);
@@ -485,6 +606,10 @@ export class GameEngine {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
       e.preventDefault();
     }
+    if (this.garageOpen && ['KeyW', 'ArrowUp', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
+      this.garageOpen = false;
+      this.onHudUpdate?.({ garageOpen: false });
+    }
     this.audio.unlock();
     switch (e.code) {
       case 'KeyW':
@@ -521,6 +646,18 @@ export class GameEngine {
         break;
       case 'KeyT':
         if (!e.repeat) this.toggleTimeOfDay();
+        break;
+      case 'BracketRight':
+        if (!e.repeat) {
+          const res = this.cycleVehicle(1);
+          this.onHudUpdate?.({ vehicleId: res.vehicle.id, paintColor: res.paintColor });
+        }
+        break;
+      case 'BracketLeft':
+        if (!e.repeat) {
+          const res = this.cycleVehicle(-1);
+          this.onHudUpdate?.({ vehicleId: res.vehicle.id, paintColor: res.paintColor });
+        }
         break;
       default:
         break;
@@ -668,6 +805,9 @@ export class GameEngine {
         isDrifting: p.driftAmount > 0.25,
         isNosActive: p.isNosActive,
         muted: this.audio.muted,
+        vehicleId: this.currentVehicle.id,
+        paintColor: this.currentPaint,
+        garageOpen: this.garageOpen,
       });
     }
   }
@@ -680,6 +820,8 @@ export class GameEngine {
     window.removeEventListener('keyup', this._onKeyUp);
     window.removeEventListener('pointerdown', this._onPointerUnlock);
     this.audio.dispose();
+    if (this.envRenderTarget) this.envRenderTarget.dispose();
+    this.pmrem.dispose();
     this.composer.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {

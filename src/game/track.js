@@ -555,13 +555,38 @@ export function buildTrack(maxAnisotropy = 8) {
 
       const w = 10 + rand() * 12;
       const d = 10 + rand() * 14;
-      const h = isStart ? 12 + rand() * 26 : 8 + rand() * 18;
+      const h = isStart ? 13 + rand() * 24 : 9 + rand() * 16;
       const mat = facadeMats[Math.floor(rand() * facadeMats.length)];
+      const bGroup = new THREE.Group();
+      bGroup.position.set(bp.x, bp.y - 1.5, bp.z);
+      bGroup.rotation.y = Math.atan2(f.tan.x, f.tan.z);
+
       const bMesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [mat, mat, roofMat, roofMat, mat, mat]);
-      bMesh.position.set(bp.x, bp.y + h * 0.5 - 1.5, bp.z);
-      bMesh.rotation.y = Math.atan2(f.tan.x, f.tan.z);
-      group.add(bMesh);
-      buildingBoxes.push(bMesh);
+      bMesh.position.y = h * 0.5;
+      bGroup.add(bMesh);
+
+      // Subtle architectural roof cornice / parapet rim
+      const cornice = new THREE.Mesh(new THREE.BoxGeometry(w + 0.85, 0.75, d + 0.85), roofMat);
+      cornice.position.y = h + 0.28;
+      bGroup.add(cornice);
+
+      // Recessed upper rooftop mechanical penthouse / HVAC silhouette
+      if (rand() > 0.35) {
+        const pw = w * (0.35 + rand() * 0.25);
+        const pd = d * (0.35 + rand() * 0.25);
+        const ph = 1.6 + rand() * 2.2;
+        const pent = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, pd), roofMat);
+        pent.position.set((rand() - 0.5) * (w - pw) * 0.5, h + 0.65 + ph * 0.5, (rand() - 0.5) * (d - pd) * 0.5);
+        bGroup.add(pent);
+      }
+
+      // Ground-floor awning ledge breaking up flat vertical silhouette
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(w + 1.1, 0.28, d + 1.1), roofMat);
+      awning.position.y = 3.6;
+      bGroup.add(awning);
+
+      group.add(bGroup);
+      buildingBoxes.push(bGroup);
     }
   }
 

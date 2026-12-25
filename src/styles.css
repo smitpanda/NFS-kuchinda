@@ -438,6 +438,251 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------------- GARAGE / CAR SELECTOR OVERLAY ---------------- */
+.car-cycle-pill {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--bg-glass);
+  border: 1px solid var(--border-glass);
+  border-radius: 8px;
+  padding: 1px;
+  backdrop-filter: blur(8px);
+}
+
+.car-cycle-pill .hud-btn {
+  background: transparent;
+  border: none;
+  backdrop-filter: none;
+}
+
+.car-cycle-pill .car-btn {
+  color: var(--accent-cyan);
+  padding: 6px 8px;
+}
+
+.garage-overlay {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 12px;
+  width: 100%;
+  pointer-events: none;
+}
+
+.garage-info-card {
+  align-self: flex-start;
+  width: min(360px, 100%);
+  background: rgba(7, 11, 22, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-left: 3px solid var(--accent-cyan);
+  border-radius: 14px;
+  padding: 16px 18px;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+}
+
+.garage-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.garage-class {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--accent-cyan);
+}
+
+.sleeper-badge {
+  font-family: var(--font-display);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #111827;
+  background: #facc15;
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+
+.garage-car-name {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1.15;
+  color: #ffffff;
+  margin-bottom: 4px;
+}
+
+.garage-tagline {
+  font-size: 13px;
+  color: var(--text-dim);
+  margin-bottom: 12px;
+}
+
+.swatch-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.swatch:hover {
+  transform: scale(1.12);
+}
+
+.swatch.active {
+  transform: scale(1.18);
+  border-color: #ffffff;
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.75);
+}
+
+.stat-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.stat-row {
+  display: grid;
+  grid-template-columns: 46px 1fr 28px;
+  align-items: center;
+  gap: 8px;
+}
+
+.stat-lbl {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+}
+
+.stat-track {
+  height: 6px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+.stat-fill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width 0.28s ease;
+}
+
+.stat-num {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.drive-btn {
+  width: 100%;
+  padding: 11px 16px;
+  border: none;
+  border-radius: 9px;
+  background: linear-gradient(90deg, #00c8ff, #00e5ff);
+  color: #050a14;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+  box-shadow: 0 6px 22px rgba(0, 229, 255, 0.38);
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.drive-btn:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.drive-btn:active {
+  transform: scale(0.98);
+}
+
+.roster-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px 2px 6px;
+  pointer-events: auto;
+  scrollbar-width: thin;
+}
+
+.roster-chip {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 13px;
+  border-radius: 10px;
+  background: rgba(8, 12, 24, 0.68);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: var(--text-main);
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+}
+
+.roster-chip:hover {
+  border-color: rgba(0, 229, 255, 0.55);
+  background: rgba(15, 23, 42, 0.85);
+}
+
+.roster-chip.active {
+  border-color: var(--accent-cyan);
+  background: rgba(0, 229, 255, 0.16);
+  box-shadow: 0 0 14px rgba(0, 229, 255, 0.28);
+  transform: translateY(-2px);
+}
+
+.chip-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.65);
+  flex-shrink: 0;
+}
+
+.chip-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.1;
+}
+
+.chip-name {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.chip-sub {
+  font-size: 10px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
 /* ---------------- MOBILE TOUCH CONTROLS ---------------- */
 .touch-controls {
   display: none;

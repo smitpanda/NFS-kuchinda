@@ -379,71 +379,144 @@ export function createBannerTexture(title, subtitle, accent = '#00e5ff', maxAnis
 }
 
 export function createBuildingFacadeTexture(seed = 1, maxAnisotropy = 8) {
-  const w = 256;
-  const h = 512;
+  const w = 512;
+  const h = 1024;
   const rand = seededRandom(seed * 7919);
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
 
-  // Emissive map (only glowing windows)
+  // Emissive map (subtle recessed glowing interiors, balanced so hero cars pop!)
   const eCanvas = document.createElement('canvas');
   eCanvas.width = w;
   eCanvas.height = h;
   const eCtx = eCanvas.getContext('2d');
 
-  const wallTone = 22 + Math.floor(rand() * 26);
-  ctx.fillStyle = `rgb(${wallTone}, ${wallTone + 4}, ${wallTone + 10})`;
+  // Architectural concrete/slate facade gradient (subtle vertical ambient occlusion)
+  const wallBase = 24 + Math.floor(rand() * 20);
+  const wGrad = ctx.createLinearGradient(0, 0, 0, h);
+  wGrad.addColorStop(0, `rgb(${wallBase + 10}, ${wallBase + 14}, ${wallBase + 22})`);
+  wGrad.addColorStop(0.75, `rgb(${wallBase}, ${wallBase + 4}, ${wallBase + 12})`);
+  wGrad.addColorStop(1, `rgb(${Math.max(10, wallBase - 8)}, ${Math.max(12, wallBase - 6)}, ${Math.max(16, wallBase)})`);
+  ctx.fillStyle = wGrad;
   ctx.fillRect(0, 0, w, h);
 
   eCtx.fillStyle = '#000000';
   eCtx.fillRect(0, 0, w, h);
 
-  // Ground floor storefront band
-  const signColors = ['#ff6b1a', '#00d9ff', '#f59e0b', '#ec4899', '#22c55e'];
-  const sc = signColors[Math.floor(rand() * signColors.length)];
-  ctx.fillStyle = '#111827';
-  ctx.fillRect(0, h - 76, w, 76);
-  ctx.fillStyle = sc;
-  ctx.fillRect(10, h - 70, w - 20, 14);
-  eCtx.fillStyle = sc;
-  eCtx.fillRect(10, h - 70, w - 20, 14);
+  // Architectural spandrel ribs / concrete texture
+  for (let i = 0; i < 4500; i++) {
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.045)';
+    ctx.fillRect(rand() * w, rand() * h, 2 + rand() * 8, 1 + rand() * 3);
+  }
 
-  // Shopfront warm lights
-  for (let x = 18; x < w - 26; x += 56) {
-    const lit = rand() > 0.25;
-    ctx.fillStyle = lit ? '#fbbf24' : '#0f172a';
-    ctx.fillRect(x, h - 48, 38, 38);
+  // Vertical recessed pilasters between bays
+  const cols = 4;
+  const cw = (w - 48) / cols;
+  for (let c = 0; c <= cols; c++) {
+    const px = 20 + c * cw;
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.fillRect(px, 0, 8, h - 130);
+    ctx.fillStyle = 'rgba(255,255,255,0.04)';
+    ctx.fillRect(px + 8, 0, 2, h - 130);
+  }
+
+  // Ground floor commercial storefront awning + recessed glazing
+  const signColors = ['#d97706', '#0284c7', '#be123c', '#0f766e', '#a16207'];
+  const sc = signColors[Math.floor(rand() * signColors.length)];
+  ctx.fillStyle = '#0e131e';
+  ctx.fillRect(0, h - 132, w, 132);
+  // Subtle awning ledge highlight
+  ctx.fillStyle = '#273142';
+  ctx.fillRect(0, h - 136, w, 10);
+  ctx.fillStyle = sc;
+  ctx.fillRect(16, h - 118, w - 32, 22);
+  eCtx.fillStyle = sc;
+  eCtx.globalAlpha = 0.7;
+  eCtx.fillRect(16, h - 118, w - 32, 22);
+  eCtx.globalAlpha = 1.0;
+
+  for (let x = 28; x < w - 50; x += 118) {
+    const lit = rand() > 0.3;
+    ctx.fillStyle = lit ? '#7c5321' : '#0b101b';
+    ctx.fillRect(x, h - 84, 88, 72);
+    // Storefront vertical mullions
+    ctx.fillStyle = '#0b0e14';
+    ctx.fillRect(x + 28, h - 84, 3, 72);
+    ctx.fillRect(x + 58, h - 84, 3, 72);
     if (lit) {
-      eCtx.fillStyle = '#d97706';
-      eCtx.fillRect(x, h - 48, 38, 38);
+      const sg = eCtx.createLinearGradient(0, h - 84, 0, h - 12);
+      sg.addColorStop(0, '#4d3214');
+      sg.addColorStop(1, '#855823');
+      eCtx.fillStyle = sg;
+      eCtx.fillRect(x + 3, h - 81, 82, 66);
     }
   }
 
-  // Upper floor windows
-  const cols = 4;
-  const rows = 8;
-  const cw = (w - 32) / cols;
-  const rh = (h - 110) / rows;
+  // Upper floor varied recessed windows with sills, blinds & mullions
+  const rows = 9;
+  const rh = (h - 178) / rows;
   for (let r = 0; r < rows; r++) {
+    // Horizontal concrete floor slab spandrel band
+    const sy = 28 + r * rh;
+    ctx.fillStyle = 'rgba(255,255,255,0.035)';
+    ctx.fillRect(0, sy - 6, w, 4);
+    ctx.fillStyle = 'rgba(0,0,0,0.34)';
+    ctx.fillRect(0, sy - 2, w, 6);
+
     for (let c = 0; c < cols; c++) {
-      const x = 18 + c * cw + 6;
-      const y = 22 + r * rh + 6;
-      const ww = cw - 12;
-      const wh = rh - 14;
+      const x = 32 + c * cw + 6;
+      const y = sy + 10;
+      const ww = cw - 20;
+      const wh = rh - 24;
+
+      // Deep recessed window frame
+      ctx.fillStyle = '#070a10';
+      ctx.fillRect(x - 4, y - 4, ww + 8, wh + 8);
+      // Concrete sill
+      ctx.fillStyle = '#364152';
+      ctx.fillRect(x - 5, y + wh + 3, ww + 10, 5);
+
       const litRoll = rand();
-      if (litRoll > 0.56) {
-        const warm = rand() > 0.28;
-        const col = warm ? '#f5c77e' : '#7dd3fc';
+      if (litRoll > 0.64) {
+        const warm = rand() > 0.3;
+        const dim = 0.45 + rand() * 0.45;
+        const col = warm
+          ? `rgba(218, 168, 98, ${dim})`
+          : `rgba(110, 178, 224, ${dim * 0.85})`;
         ctx.fillStyle = col;
         ctx.fillRect(x, y, ww, wh);
-        eCtx.fillStyle = warm ? '#b47c32' : '#2f82b0';
-        eCtx.fillRect(x, y, ww, wh);
+
+        // Partial blind / curtain shading on top half for realistic depth
+        if (rand() > 0.42) {
+          ctx.fillStyle = 'rgba(8, 12, 22, 0.55)';
+          ctx.fillRect(x, y, ww, wh * (0.28 + rand() * 0.32));
+        }
+
+        // Emissive glow (softly toned down so cars stay hero!)
+        const eg = eCtx.createLinearGradient(0, y, 0, y + wh);
+        eg.addColorStop(0, warm ? 'rgba(130, 88, 36, 0.55)' : 'rgba(42, 92, 130, 0.55)');
+        eg.addColorStop(1, warm ? 'rgba(180, 122, 48, 0.78)' : 'rgba(56, 126, 175, 0.72)');
+        eCtx.fillStyle = eg;
+        eCtx.fillRect(x + 2, y + wh * 0.18, ww - 4, wh * 0.8);
       } else {
-        ctx.fillStyle = '#0c1220';
+        // Subtle sky reflection on unlit dark glass
+        const gg = ctx.createLinearGradient(x, y, x + ww, y + wh);
+        gg.addColorStop(0, '#162238');
+        gg.addColorStop(0.5, '#0b1220');
+        gg.addColorStop(1, '#101b2e');
+        ctx.fillStyle = gg;
         ctx.fillRect(x, y, ww, wh);
       }
+
+      // Crisp aluminum window mullions (cross pane dividers)
+      ctx.fillStyle = '#111622';
+      ctx.fillRect(x + ww * 0.5 - 1.5, y, 3, wh);
+      ctx.fillRect(x, y + wh * 0.58 - 1, ww, 2.5);
+      eCtx.fillStyle = '#000000';
+      eCtx.fillRect(x + ww * 0.5 - 1.5, y, 3, wh);
+      eCtx.fillRect(x, y + wh * 0.58 - 1, ww, 2.5);
     }
   }
 

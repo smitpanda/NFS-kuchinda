@@ -38,6 +38,18 @@ export class CarPhysics {
     this.body.fixedRotation = true;
     this.world.addBody(this.body);
 
+    // Vehicle tuning profile (defaults overridden by setVehicleProfile)
+    this.profile = {
+      maxSpeedMs: 85.0,
+      nosTopBoostMs: 14.0,
+      accelBase: 25.0,
+      nosAccel: 19.0,
+      turnRate: 2.08,
+      latGrip: 9.4,
+      driftGrip: 2.1,
+      mass: 1460,
+    };
+
     // Car state
     this.heading = 0; // Radians around +Y (0 faces +Z)
     this.yawRate = 0;
@@ -74,6 +86,13 @@ export class CarPhysics {
     this.hasStarted = false;
 
     this.resetToStart();
+  }
+
+  setVehicleProfile(vehicle) {
+    if (!vehicle?.physics) return;
+    this.profile = { ...vehicle.physics };
+    this.body.mass = this.profile.mass;
+    this.body.updateMassProperties();
   }
 
   resetToStart() {
@@ -166,25 +185,24 @@ export class CarPhysics {
     const slipAngle = Math.abs(Math.atan2(vLat, Math.max(4, Math.abs(vFwd))));
     this.isDrifting = driftTrigger || (slipAngle > 0.16 && speedKmhNow > 36);
 
-    // Drive & Braking acceleration (m/s^2)
-    const maxSpeedMs = this.isNosActive ? 83.5 : 69.5; // ~300 KM/H with NOS, ~250 KM/H natural
+    // Drive & Braking acceleration tuned per vehicle profile
+    const prof = this.profile;
+    const maxSpeedMs = this.isNosActive ? prof.maxSpeedMs + prof.nosTopBoostMs : prof.maxSpeedMs;
     let accel = 0;
     if (throttle) {
       const speedFrac = THREE.MathUtils.clamp(vFwd / maxSpeedMs, 0, 1);
-      // Punchy launch fading smoothly near top speed
-      accel += (21.5 * (1 - 0.62 * speedFrac * speedFrac));
+      accel += prof.accelBase * (1 - 0.60 * speedFrac * speedFrac);
     }
     if (this.isNosActive) {
-      accel += 16.5;
+      accel += prof.nosAccel;
     }
 
     this.isBraking = false;
     if (brake) {
       if (vFwd > 1.5) {
-        accel -= 29.0;
+        accel -= 30.0;
         this.isBraking = true;
       } else {
-        // Reverse gear
         accel -= 11.5;
       }
     }
@@ -194,10 +212,9 @@ export class CarPhysics {
     }
 
     // Apply aerodynamic drag + rolling resistance
-    const drag = 0.0036 * vFwd * Math.abs(vFwd) + 0.42 * vFwd;
+    const drag = 0.0031 * vFwd * Math.abs(vFwd) + 0.36 * vFwd;
     vFwd += (accel - drag) * dt;
 
-    // Reverse top speed cap
     if (vFwd < -18) vFwd = -18;
     if (vFwd > maxSpeedMs) {
       vFwd = THREE.MathUtils.lerp(vFwd, maxSpeedMs, 1 - Math.exp(-3.5 * dt));
@@ -207,18 +224,16 @@ export class CarPhysics {
     const speedDir = vFwd >= -0.2 ? 1 : -1;
     const turnAuthority = THREE.MathUtils.clamp(speedAbs / 12, 0, 1);
     const driftTurnBoost = driftTrigger ? 1.48 : this.isDrifting ? 1.18 : 1.0;
-    const targetYawRate = steerInput * 1.92 * steerScale * driftTurnBoost * turnAuthority * speedDir;
+    const targetYawRate = steerInput * prof.turnRate * steerScale * driftTurnBoost * turnAuthority * speedDir;
     const yawResp = driftTrigger ? 6.5 : 10.5;
     this.yawRate = THREE.MathUtils.lerp(this.yawRate, targetYawRate, 1 - Math.exp(-yawResp * dt));
     this.heading += this.yawRate * dt;
 
-    // Kick the tail out naturally when drifting + steering
     if (driftTrigger && Math.abs(steerInput) > 0.1) {
       vLat -= steerInput * 9.5 * dt;
     }
 
-    // Tire lateral grip damping (low during drift for smooth tail-out slide, strong when straight)
-    const latGrip = driftTrigger ? 1.95 : this.isDrifting ? 3.2 : 8.6;
+    const latGrip = driftTrigger ? prof.driftGrip : this.isDrifting ? prof.driftGrip * 1.55 : prof.latGrip;
     vLat *= Math.exp(-latGrip * dt);
 
     // Clamp excessive sideways slide so car stays drivable and fun
