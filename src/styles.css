@@ -1104,6 +1104,15 @@ body,
   background: rgba(20, 83, 45, 0.45);
 }
 
+.weather-label {
+  font-family: var(--font-display);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--text-dim);
+  margin-bottom: 5px;
+}
+
 .weather-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

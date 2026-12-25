@@ -21,9 +21,9 @@ function ordinal(n) {
 }
 
 const WEATHER_OPTIONS = [
-  { id: 'clear', label: 'CLEAR' },
-  { id: 'mist', label: 'DUSK MIST' },
-  { id: 'rain', label: 'MONSOON RAIN' },
+  { id: 'clear', label: 'SUMMER' },
+  { id: 'rain', label: 'MONSOON' },
+  { id: 'mist', label: 'WINTER' },
 ];
 
 const GRAPHICS_PRESETS = ['auto', 'low', 'medium', 'high', 'ultra'];
@@ -335,8 +335,8 @@ export default function App() {
                 )}
               </>
             )}
-            <button type="button" className="hud-btn" onClick={handleToggleDay} title="Toggle Dusk / Day (T)">
-              {hud.timeOfDay === 'dusk' ? 'DUSK' : 'DAY'}
+            <button type="button" className="hud-btn" onClick={handleToggleDay} title="Toggle Dusk / Day / Night (T)">
+              {hud.timeOfDay === 'day' ? 'DAY' : hud.timeOfDay === 'night' ? 'NIGHT' : 'DUSK'}
             </button>
             {isRacingView && (
               <button type="button" className="hud-btn" onClick={handleToggleCam} title="Switch Camera (C)">
@@ -411,8 +411,9 @@ export default function App() {
                   ))}
                 </div>
 
-                {/* Weather Selector */}
-                <div className="weather-row" role="radiogroup" aria-label="Weather condition">
+                {/* Season / Weather Selector */}
+                <div className="weather-label">SEASON / WEATHER</div>
+                <div className="weather-row" role="radiogroup" aria-label="Season and weather condition">
                   {WEATHER_OPTIONS.map((w) => (
                     <button
                       key={w.id}

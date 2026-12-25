@@ -140,7 +140,7 @@ export class GameEngine {
 
     // ---------------- CAMERA ----------------
     const aspect = container.clientWidth / Math.max(1, container.clientHeight);
-    this.camera = new THREE.PerspectiveCamera(60, aspect, 0.25, 1600);
+    this.camera = new THREE.PerspectiveCamera(60, aspect, 0.25, 2600);
     this.camPos = new THREE.Vector3(0, 6, 20);
     this.camLook = new THREE.Vector3(0, 1, 0);
     this.camRoll = 0;
@@ -180,7 +180,7 @@ export class GameEngine {
         minFilter: THREE.LinearMipmapLinearFilter,
         type: THREE.HalfFloatType,
       });
-      this.cubeCam = new THREE.CubeCamera(1.5, 450, this.cubeRT);
+      this.cubeCam = new THREE.CubeCamera(1.5, 2400, this.cubeRT);
       this.scene.add(this.cubeCam);
     }
 
@@ -261,35 +261,64 @@ export class GameEngine {
   _applyTrackMood() {
     const tr = this.track.trackDef;
     const isDay = this.timeOfDay === 'day';
-    this.track.setTimeOfDay(this.timeOfDay);
+    const isNight = this.timeOfDay === 'night';
+    this.track.setTimeOfDay(isDay ? 'day' : 'dusk');
+
     if (isDay) {
-      this.fog.color.setHex(this.weather === 'rain' ? 0x6f8494 : 0xb8ccd9);
-      this.fog.density = tr.fogDensity * (this.weather === 'rain' ? 1.15 : this.weather === 'mist' ? 1.25 : 0.6);
-      this.skyMat.uniforms.topColor.value.setHex(this.weather === 'rain' ? 0x2c4257 : 0x1f6fb2);
-      this.skyMat.uniforms.midColor.value.setHex(this.weather === 'rain' ? 0x4f687d : 0x63a4d8);
-      this.skyMat.uniforms.horizonColor.value.setHex(this.weather === 'rain' ? 0x7e92a1 : 0xcbdbe8);
-      this.skyMat.uniforms.sunColor.value.setHex(this.weather === 'rain' ? 0xdbe6ef : 0xfff1c9);
+      const fogHex = this.weather === 'rain' ? 0x748899 : this.weather === 'mist' ? 0xc0d2de : 0xbdd4e6;
+      this.fog.color.setHex(fogHex);
+      this.scene.background.setHex(fogHex);
+      this.fog.density = tr.fogDensity * (this.weather === 'rain' ? 1.1 : this.weather === 'mist' ? 1.35 : 0.55);
+      this.skyMat.uniforms.topColor.value.setHex(this.weather === 'rain' ? 0x3b5369 : 0x1e6fb8);
+      this.skyMat.uniforms.midColor.value.setHex(this.weather === 'rain' ? 0x5f778c : 0x67a9df);
+      this.skyMat.uniforms.horizonColor.value.setHex(this.weather === 'rain' ? 0x8fa1b0 : 0xdbeaf4);
+      this.skyMat.uniforms.sunColor.value.setHex(this.weather === 'rain' ? 0xe5edf3 : 0xfff3cf);
+      this.skyMat.uniforms.sunDir.value.set(-0.55, 0.42, -0.72).normalize();
+      this.skyMat.uniforms.uNightAmount.value = 0.0;
+    } else if (isNight) {
+      const fogHex = this.weather === 'rain' ? 0x050912 : 0x070d1c;
+      this.fog.color.setHex(fogHex);
+      this.scene.background.setHex(fogHex);
+      this.fog.density = tr.fogDensity * (this.weather === 'mist' ? 1.45 : this.weather === 'rain' ? 1.25 : 0.92);
+      this.skyMat.uniforms.topColor.value.setHex(0x03060f);
+      this.skyMat.uniforms.midColor.value.setHex(0x091329);
+      this.skyMat.uniforms.horizonColor.value.setHex(0x162442);
+      this.skyMat.uniforms.sunColor.value.setHex(0xd8e8ff); // Glowing cool moon disc!
+      this.skyMat.uniforms.sunDir.value.set(-0.52, 0.34, -0.78).normalize();
+      this.skyMat.uniforms.uNightAmount.value = 1.0;
     } else if (tr.mood === 'ghati') {
-      this.fog.color.setHex(this.weather === 'rain' ? 0x120d17 : 0x1b1222);
-      this.fog.density = tr.fogDensity * (this.weather === 'mist' ? 1.45 : this.weather === 'rain' ? 1.3 : 1.0);
-      this.skyMat.uniforms.topColor.value.setHex(0x09081a);
-      this.skyMat.uniforms.midColor.value.setHex(this.weather === 'rain' ? 0x1a1226 : 0x281838);
-      this.skyMat.uniforms.horizonColor.value.setHex(this.weather === 'rain' ? 0x422029 : 0x6e2b36);
-      this.skyMat.uniforms.sunColor.value.setHex(0xff7728);
+      const fogHex = this.weather === 'rain' ? 0x140e19 : 0x261626;
+      this.fog.color.setHex(fogHex);
+      this.scene.background.setHex(fogHex);
+      this.fog.density = tr.fogDensity * (this.weather === 'mist' ? 1.4 : this.weather === 'rain' ? 1.25 : 0.95);
+      this.skyMat.uniforms.topColor.value.setHex(0x110c26);
+      this.skyMat.uniforms.midColor.value.setHex(this.weather === 'rain' ? 0x231630 : 0x3b1f42);
+      this.skyMat.uniforms.horizonColor.value.setHex(this.weather === 'rain' ? 0x4c2832 : 0x9c4242);
+      this.skyMat.uniforms.sunColor.value.setHex(0xffae52);
+      this.skyMat.uniforms.sunDir.value.set(-0.58, 0.16, -0.79).normalize();
+      this.skyMat.uniforms.uNightAmount.value = 0.0;
     } else if (tr.mood === 'forest') {
-      this.fog.color.setHex(0x0a1714);
-      this.fog.density = tr.fogDensity * (this.weather === 'mist' ? 1.38 : this.weather === 'rain' ? 1.25 : 1.0);
-      this.skyMat.uniforms.topColor.value.setHex(0x040b12);
-      this.skyMat.uniforms.midColor.value.setHex(0x0e2228);
-      this.skyMat.uniforms.horizonColor.value.setHex(0x203235);
-      this.skyMat.uniforms.sunColor.value.setHex(0xff8c42);
+      const fogHex = 0x0d1e1b;
+      this.fog.color.setHex(fogHex);
+      this.scene.background.setHex(fogHex);
+      this.fog.density = tr.fogDensity * (this.weather === 'mist' ? 1.35 : this.weather === 'rain' ? 1.2 : 0.9);
+      this.skyMat.uniforms.topColor.value.setHex(0x07121c);
+      this.skyMat.uniforms.midColor.value.setHex(0x132c33);
+      this.skyMat.uniforms.horizonColor.value.setHex(0x2e4548);
+      this.skyMat.uniforms.sunColor.value.setHex(0xffab62);
+      this.skyMat.uniforms.sunDir.value.set(-0.58, 0.18, -0.79).normalize();
+      this.skyMat.uniforms.uNightAmount.value = 0.0;
     } else {
-      this.fog.color.setHex(this.weather === 'rain' ? 0x070c17 : 0x0b1020);
-      this.fog.density = tr.fogDensity * (this.weather === 'mist' ? 1.5 : this.weather === 'rain' ? 1.32 : 1.0);
-      this.skyMat.uniforms.topColor.value.setHex(this.weather === 'rain' ? 0x040710 : 0x050814);
-      this.skyMat.uniforms.midColor.value.setHex(this.weather === 'rain' ? 0x0a1224 : 0x101c36);
-      this.skyMat.uniforms.horizonColor.value.setHex(this.weather === 'rain' ? 0x1c1c2e : 0x2d243b);
-      this.skyMat.uniforms.sunColor.value.setHex(0xff6b35);
+      const fogHex = this.weather === 'rain' ? 0x0a1120 : 0x11182c;
+      this.fog.color.setHex(fogHex);
+      this.scene.background.setHex(fogHex);
+      this.fog.density = tr.fogDensity * (this.weather === 'mist' ? 1.45 : this.weather === 'rain' ? 1.25 : 0.9);
+      this.skyMat.uniforms.topColor.value.setHex(this.weather === 'rain' ? 0x070d1c : 0x0a1226);
+      this.skyMat.uniforms.midColor.value.setHex(this.weather === 'rain' ? 0x121f38 : 0x1d2b4e);
+      this.skyMat.uniforms.horizonColor.value.setHex(this.weather === 'rain' ? 0x2c2b42 : 0x6b3a4f);
+      this.skyMat.uniforms.sunColor.value.setHex(0xff9b4a);
+      this.skyMat.uniforms.sunDir.value.set(-0.58, 0.16, -0.79).normalize();
+      this.skyMat.uniforms.uNightAmount.value = 0.0;
     }
     this.track.setWeather(this.weather);
   }
@@ -401,22 +430,24 @@ export class GameEngine {
   }
 
   _createSkyDome() {
+    // NaN-safe camera-locked sky dome with glowing sun/moon disc & night starfield!
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
+      fog: false,
       uniforms: {
-        topColor: { value: new THREE.Color(0x050814) },
-        midColor: { value: new THREE.Color(0x101c36) },
-        horizonColor: { value: new THREE.Color(0x2d243b) },
-        sunDir: { value: new THREE.Vector3(-0.6, 0.12, -0.78).normalize() },
-        sunColor: { value: new THREE.Color(0xff6b35) },
+        topColor: { value: new THREE.Color(0x0a1226) },
+        midColor: { value: new THREE.Color(0x1d2b4e) },
+        horizonColor: { value: new THREE.Color(0x6b3a4f) },
+        sunDir: { value: new THREE.Vector3(-0.58, 0.16, -0.79).normalize() },
+        sunColor: { value: new THREE.Color(0xff9b4a) },
+        uNightAmount: { value: 0.0 },
       },
       vertexShader: `
-        varying vec3 vWorldPos;
+        varying vec3 vLocalDir;
         void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldPos = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
+          vLocalDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
       fragmentShader: `
@@ -425,21 +456,50 @@ export class GameEngine {
         uniform vec3 horizonColor;
         uniform vec3 sunDir;
         uniform vec3 sunColor;
-        varying vec3 vWorldPos;
+        uniform float uNightAmount;
+        varying vec3 vLocalDir;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+
         void main() {
-          vec3 dir = normalize(vWorldPos);
+          vec3 dir = normalize(vLocalDir);
           float h = clamp(dir.y, 0.0, 1.0);
-          vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.24, h));
-          col = mix(col, topColor, smoothstep(0.20, 0.72, h));
-          float glow = pow(max(dot(dir, sunDir), 0.0), 10.0) * 0.42;
-          float disc = smoothstep(0.9965, 0.9992, dot(dir, sunDir)) * 1.1;
-          col += sunColor * (glow + disc) * smoothstep(-0.05, 0.08, dir.y);
+          vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.26, h));
+          col = mix(col, topColor, smoothstep(0.22, 0.78, h));
+
+          // Crisp pinpoint night stars above horizon (Night mode only!)
+          if (uNightAmount > 0.1 && dir.y > 0.06) {
+            vec2 sp = vec2(atan(dir.z, dir.x) * 90.0, dir.y * 140.0);
+            vec2 cell = floor(sp);
+            vec2 f = fract(sp) - 0.5;
+            float sr = hash21(cell);
+            float dotStar = smoothstep(0.18, 0.02, length(f)) * step(0.994, sr);
+            float fade = smoothstep(0.06, 0.28, dir.y);
+            col += vec3(0.88, 0.94, 1.0) * dotStar * fade * uNightAmount;
+          }
+
+          // Completely NaN-safe sun/moon glow + crisp luminous disc (never black!)
+          float d = max(dot(dir, normalize(sunDir)), 0.0001);
+          float halo = pow(d, 7.0) * 0.42;
+          float corona = pow(d, 48.0) * 0.65;
+          float disc = smoothstep(0.9968, 0.9990, d) * 0.95;
+          float above = smoothstep(-0.08, 0.06, dir.y);
+          col += sunColor * (halo + corona + disc) * above;
+
+          // Strictly clamp so Bloom / OutputPass never see NaN or runaway HDR blackness
+          col = clamp(col, vec3(0.0), vec3(1.85));
           gl_FragColor = vec4(col, 1.0);
         }
       `,
     });
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(1400, 32, 20), mat);
-    this.scene.add(dome);
+    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(1800, 36, 22), mat);
+    this.skyDome.frustumCulled = false;
+    this.skyDome.renderOrder = -10;
+    this.scene.add(this.skyDome);
     return mat;
   }
 
@@ -789,18 +849,20 @@ export class GameEngine {
   }
 
   toggleTimeOfDay() {
-    this.timeOfDay = this.timeOfDay === 'dusk' ? 'day' : 'dusk';
-    this._rebuildEnvMap(this.timeOfDay);
-    this._applyTrackMood();
+    const order = ['dusk', 'day', 'night'];
+    this.timeOfDay = order[(order.indexOf(this.timeOfDay) + 1) % order.length];
     const isDay = this.timeOfDay === 'day';
-    this.hemiLight.color.setHex(isDay ? 0xe8f3ff : 0x49689a);
-    this.hemiLight.groundColor.setHex(isDay ? 0x3a3f38 : 0x1a1c24);
-    this.hemiLight.intensity = isDay ? 1.25 : 0.9;
-    this.dirLight.color.setHex(isDay ? 0xfff5e0 : 0x9fc2ff);
-    this.dirLight.intensity = isDay ? 2.4 : 1.5;
-    this.rimLight.intensity = isDay ? 0.2 : 0.45;
-    this.renderer.toneMappingExposure = isDay ? 1.02 : 1.08;
-    this.bloomPass.strength = isDay ? 0.16 : 0.34;
+    const isNight = this.timeOfDay === 'night';
+    this._rebuildEnvMap(isDay ? 'day' : 'dusk');
+    this._applyTrackMood();
+    this.hemiLight.color.setHex(isDay ? 0xeef6ff : isNight ? 0x2c4170 : 0x5d7aa8);
+    this.hemiLight.groundColor.setHex(isDay ? 0x454a42 : 0x1a1e28);
+    this.hemiLight.intensity = isDay ? 1.35 : isNight ? 0.65 : 1.0;
+    this.dirLight.color.setHex(isDay ? 0xfff5e0 : isNight ? 0x99bcff : 0xc0d2f0);
+    this.dirLight.intensity = isDay ? 2.5 : isNight ? 1.0 : 1.6;
+    this.rimLight.intensity = isDay ? 0.25 : isNight ? 0.32 : 0.55;
+    this.renderer.toneMappingExposure = isDay ? 1.02 : isNight ? 1.05 : 1.08;
+    this.bloomPass.strength = isDay ? 0.14 : isNight ? 0.36 : 0.30;
     return this.timeOfDay;
   }
 
@@ -1061,6 +1123,7 @@ export class GameEngine {
     this.camLook.copy(p.visualPos).addScaledVector(back, -12).add(new THREE.Vector3(0, 1.15, 0));
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
+    if (this.skyDome) this.skyDome.position.copy(this.camera.position);
   }
 
   _updateCamera(dt) {
@@ -1395,6 +1458,10 @@ export class GameEngine {
     this._updateParticles(dt);
     this._updateRain(dt);
     this._updateCamera(dt);
+    // Keep sky dome locked directly around camera so it NEVER clips or exposes a black void!
+    if (this.skyDome) {
+      this.skyDome.position.copy(this.camera.position);
+    }
 
     // Throttled CubeCamera update around hero car so glossy flake paint reflects live track lights & bridge!
     if (this.cubeCam && (this.activeCubeRate || 0) > 0) {

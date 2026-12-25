@@ -413,12 +413,12 @@ export function buildTrack(trackIdOrAniso = 'kuchinda-town', maybeAniso = 8) {
   const roadMat = new THREE.MeshStandardMaterial({
     map: asphaltTex.map,
     normalMap: asphaltNormal,
-    normalScale: new THREE.Vector2(0.85, 0.85),
+    normalScale: new THREE.Vector2(0.22, 0.22),
     roughnessMap: asphaltTex.roughnessMap,
     bumpMap: asphaltTex.bumpMap,
-    bumpScale: 0.06,
-    roughness: 0.84,
-    metalness: 0.16,
+    bumpScale: 0.02,
+    roughness: 0.86,
+    metalness: 0.14,
   });
   const roadMesh = new THREE.Mesh(roadGeo, roadMat);
   roadMesh.receiveShadow = true;
@@ -760,21 +760,21 @@ export function buildTrack(trackIdOrAniso = 'kuchinda-town', maybeAniso = 8) {
     roughness: 0.35,
   });
   nightEmissives.push({ mat: chevronMat, dusk: 1.95, day: 0.45 });
-  const chevronGeo = new THREE.BoxGeometry(2.3, 1.5, 0.14);
+  const chevronGeo = new THREE.BoxGeometry(1.65, 1.05, 0.12);
 
-  for (let i = 0; i < SAMPLES; i += 4) {
+  for (let i = 0; i < SAMPLES; i += 5) {
     const f = frames[i];
-    if (Math.abs(f.curvature) > 0.004) {
+    if (Math.abs(f.curvature) > 0.0042) {
       const outerSide = f.curvature > 0 ? -1 : 1;
-      const cPos = f.pos.clone().addScaledVector(f.right, outerSide * (GUARDRAIL_OFFSET + 0.55)).add(new THREE.Vector3(0, 1.85, 0));
+      const cPos = f.pos.clone().addScaledVector(f.right, outerSide * (GUARDRAIL_OFFSET + 0.95)).add(new THREE.Vector3(0, 1.65, 0));
       const sign = new THREE.Mesh(chevronGeo, chevronMat);
       sign.position.copy(cPos);
-      sign.lookAt(f.pos.clone().addScaledVector(f.tan, -18).add(new THREE.Vector3(0, 1.85, 0)));
+      sign.lookAt(f.pos.clone().addScaledVector(f.tan, -18).add(new THREE.Vector3(0, 1.65, 0)));
       if (f.curvature < 0) sign.scale.x = -1;
       group.add(sign);
 
-      const cPost = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.8, 5), poleMat);
-      cPost.position.copy(cPos).sub(new THREE.Vector3(0, 1.1, 0));
+      const cPost = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.6, 5), poleMat);
+      cPost.position.copy(cPos).sub(new THREE.Vector3(0, 0.95, 0));
       group.add(cPost);
     }
   }
@@ -867,43 +867,73 @@ export function buildTrack(trackIdOrAniso = 'kuchinda-town', maybeAniso = 8) {
     }
   }
 
-  const trunkGeo = new THREE.CylinderGeometry(0.28, 0.42, 4.2, 5);
+  // Organic multi-part rounded sal/banyan tree canopies (ZERO low-poly Christmas cones!)
+  const trunkGeo = new THREE.CylinderGeometry(0.24, 0.42, 4.8, 7);
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3b2c20, roughness: 0.95 });
-  const crownGeo1 = new THREE.ConeGeometry(3.2, 7.2, 7);
-  const crownGeo2 = new THREE.ConeGeometry(2.3, 5.8, 7);
-  // Warm backlit leaf translucency / subsurface glow material
+  const crownGeo1 = new THREE.IcosahedronGeometry(3.15, 1);
+  crownGeo1.scale(1.18, 0.72, 1.12);
+  const crownGeo2 = new THREE.IcosahedronGeometry(2.35, 1);
+  crownGeo2.scale(1.1, 0.78, 1.05);
+  const crownGeo3 = new THREE.IcosahedronGeometry(1.9, 1);
+  crownGeo3.scale(1.05, 0.7, 1.15);
+
   const crownMat = new THREE.MeshPhysicalMaterial({
-    color: trackDef.mood === 'forest' ? 0x164427 : 0x1a3d28,
-    emissive: trackDef.mood === 'ghati' ? 0x3a1c0a : 0x102916,
-    emissiveIntensity: 0.35,
-    roughness: 0.78,
-    sheen: 0.65,
-    sheenRoughness: 0.65,
-    sheenColor: new THREE.Color(trackDef.mood === 'ghati' ? 0xffa04a : 0x56a868),
+    color: trackDef.mood === 'forest' ? 0x205432 : 0x244f33,
+    emissive: trackDef.mood === 'ghati' ? 0x381d0a : 0x102818,
+    emissiveIntensity: 0.25,
+    roughness: 0.82,
+    sheen: 0.55,
+    sheenRoughness: 0.72,
+    sheenColor: new THREE.Color(trackDef.mood === 'ghati' ? 0xffa652 : 0x62b875),
+    flatShading: false,
   });
-  nightEmissives.push({ mat: crownMat, dusk: 0.32, day: 0.14 });
+  nightEmissives.push({ mat: crownMat, dusk: 0.22, day: 0.08 });
 
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treePositions.length);
   const crowns1 = new THREE.InstancedMesh(crownGeo1, crownMat, treePositions.length);
   const crowns2 = new THREE.InstancedMesh(crownGeo2, crownMat, treePositions.length);
+  const crowns3 = new THREE.InstancedMesh(crownGeo3, crownMat, treePositions.length);
 
+  const leafTints = [new THREE.Color(0x2d6a3e), new THREE.Color(0x1f5531), new THREE.Color(0x3b7843), new THREE.Color(0x285a35)];
   treePositions.forEach((tp, idx) => {
-    dummy.position.set(tp.x, tp.y + 2.0 * tp.s, tp.z);
-    dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+    const yaw = rand() * Math.PI * 2;
+    dummy.position.set(tp.x, tp.y + 2.3 * tp.s, tp.z);
+    dummy.rotation.set(0, yaw, 0);
     dummy.scale.set(tp.s, tp.s, tp.s);
     dummy.updateMatrix();
     trunks.setMatrixAt(idx, dummy.matrix);
-    dummy.position.set(tp.x, tp.y + 6.0 * tp.s, tp.z);
+
+    // Main central canopy cluster
+    dummy.position.set(tp.x, tp.y + 5.7 * tp.s, tp.z);
+    dummy.rotation.set(0.1, yaw, 0.05);
     dummy.updateMatrix();
     crowns1.setMatrixAt(idx, dummy.matrix);
-    dummy.position.set(tp.x, tp.y + 9.2 * tp.s, tp.z);
+
+    // Offset side lobe cluster for organic asymmetric tree silhouette
+    dummy.position.set(tp.x + Math.cos(yaw) * 1.65 * tp.s, tp.y + 6.4 * tp.s, tp.z + Math.sin(yaw) * 1.65 * tp.s);
+    dummy.rotation.set(-0.08, yaw + 1.2, 0.1);
     dummy.updateMatrix();
     crowns2.setMatrixAt(idx, dummy.matrix);
+
+    // Upper crown tuft cluster
+    dummy.position.set(tp.x - Math.cos(yaw) * 1.15 * tp.s, tp.y + 7.25 * tp.s, tp.z - Math.sin(yaw) * 1.15 * tp.s);
+    dummy.rotation.set(0.06, yaw + 2.4, -0.06);
+    dummy.updateMatrix();
+    crowns3.setMatrixAt(idx, dummy.matrix);
+
+    const tint = leafTints[Math.floor(rand() * leafTints.length)];
+    crowns1.setColorAt(idx, tint);
+    crowns2.setColorAt(idx, tint);
+    crowns3.setColorAt(idx, tint);
   });
   trunks.instanceMatrix.needsUpdate = true;
   crowns1.instanceMatrix.needsUpdate = true;
   crowns2.instanceMatrix.needsUpdate = true;
-  group.add(trunks, crowns1, crowns2);
+  crowns3.instanceMatrix.needsUpdate = true;
+  if (crowns1.instanceColor) crowns1.instanceColor.needsUpdate = true;
+  if (crowns2.instanceColor) crowns2.instanceColor.needsUpdate = true;
+  if (crowns3.instanceColor) crowns3.instanceColor.needsUpdate = true;
+  group.add(trunks, crowns1, crowns2, crowns3);
 
   // Subtle angled God Ray / sunbeam light shafts along Forest Hairpins & Badrama Ghati
   if (trackDef.forestRanges?.length) {
@@ -1057,16 +1087,16 @@ export function buildTrack(trackIdOrAniso = 'kuchinda-town', maybeAniso = 8) {
 
   function setWeather(weather) {
     if (weather === 'rain') {
-      roadMat.roughness = 0.48;
-      roadMat.metalness = 0.36;
-      curbMat.roughness = 0.42;
+      roadMat.roughness = 0.62;
+      roadMat.metalness = 0.26;
+      curbMat.roughness = 0.52;
     } else if (weather === 'mist') {
-      roadMat.roughness = 0.72;
-      roadMat.metalness = 0.22;
-      curbMat.roughness = 0.62;
+      roadMat.roughness = 0.78;
+      roadMat.metalness = 0.18;
+      curbMat.roughness = 0.64;
     } else {
-      roadMat.roughness = 0.84;
-      roadMat.metalness = 0.16;
+      roadMat.roughness = 0.86;
+      roadMat.metalness = 0.14;
       curbMat.roughness = 0.68;
     }
   }

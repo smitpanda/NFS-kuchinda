@@ -58,52 +58,51 @@ export function createAsphaltTextures(maxAnisotropy = 8) {
   bCtx.fillStyle = '#808080';
   bCtx.fillRect(0, 0, size, size);
 
-  // Fine asphalt mineral grain
-  for (let i = 0; i < 60000; i++) {
+  // Subtle fine dark tarmac mineral grain (silky highway asphalt, ZERO blotchy noise!)
+  for (let i = 0; i < 36000; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const sz = 1 + rand() * 2.2;
-    const v = 22 + Math.floor(rand() * 28);
-    const blueTint = Math.floor(rand() * 6);
-    cCtx.fillStyle = `rgb(${v},${v + 2},${v + 5 + blueTint})`;
+    const sz = 1 + rand() * 1.4;
+    const v = 24 + Math.floor(rand() * 14);
+    cCtx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
     cCtx.fillRect(x, y, sz, sz);
 
-    const bv = 90 + Math.floor(rand() * 90);
+    const bv = 116 + Math.floor(rand() * 26);
     bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
     bCtx.fillRect(x, y, sz, sz);
   }
 
-  // Worn darkened tire tracks for 4 lanes
+  // Smooth worn darkened racing-line tire tracks for 4 lanes
   const laneCenters = [0.155, 0.385, 0.615, 0.845];
   for (const lc of laneCenters) {
     for (const offset of [-0.045, 0.045]) {
       const cx = (lc + offset) * size;
-      const g = cCtx.createLinearGradient(cx - 28, 0, cx + 28, 0);
+      const g = cCtx.createLinearGradient(cx - 32, 0, cx + 32, 0);
       g.addColorStop(0, 'rgba(8,10,14,0)');
-      g.addColorStop(0.5, 'rgba(8,10,14,0.45)');
+      g.addColorStop(0.5, 'rgba(8,10,14,0.34)');
       g.addColorStop(1, 'rgba(8,10,14,0)');
       cCtx.fillStyle = g;
-      cCtx.fillRect(cx - 28, 0, 56, size);
+      cCtx.fillRect(cx - 32, 0, 64, size);
 
-      // Slightly glossier compacted tire polish
-      const rg = rCtx.createLinearGradient(cx - 32, 0, cx + 32, 0);
-      rg.addColorStop(0, 'rgba(70,70,70,0)');
-      rg.addColorStop(0.5, 'rgba(65,65,65,0.75)');
-      rg.addColorStop(1, 'rgba(70,70,70,0)');
+      // Slightly smoother compacted tire polish
+      const rg = rCtx.createLinearGradient(cx - 34, 0, cx + 34, 0);
+      rg.addColorStop(0, 'rgba(92,92,92,0)');
+      rg.addColorStop(0.5, 'rgba(92,92,92,0.52)');
+      rg.addColorStop(1, 'rgba(92,92,92,0)');
       rCtx.fillStyle = rg;
-      rCtx.fillRect(cx - 32, 0, 64, size);
+      rCtx.fillRect(cx - 34, 0, 68, size);
     }
   }
 
-  // Monsoon damp puddle streaks (elongated vertically for seamless feel)
-  for (let i = 0; i < 48; i++) {
+  // Subtle elongated smooth damp streaks (no harsh polka-dot blotches)
+  for (let i = 0; i < 14; i++) {
     const px = rand() * size;
     const py = rand() * size;
-    const rx = 22 + rand() * 80;
-    const ry = 90 + rand() * 240;
+    const rx = 44 + rand() * 88;
+    const ry = 180 + rand() * 280;
     const grad = rCtx.createRadialGradient(px, py, rx * 0.1, px, py, Math.max(rx, ry));
-    grad.addColorStop(0, 'rgba(28,28,28,0.82)');
-    grad.addColorStop(0.55, 'rgba(55,55,55,0.45)');
+    grad.addColorStop(0, 'rgba(68,68,68,0.48)');
+    grad.addColorStop(0.65, 'rgba(95,95,95,0.22)');
     grad.addColorStop(1, 'rgba(180,180,180,0)');
     rCtx.save();
     rCtx.translate(px, py);
@@ -114,20 +113,6 @@ export function createAsphaltTextures(maxAnisotropy = 8) {
     rCtx.arc(px, py, Math.max(rx, ry), 0, Math.PI * 2);
     rCtx.fill();
     rCtx.restore();
-
-    // Slightly darker albedo inside damp patches
-    const cGrad = cCtx.createRadialGradient(px, py, rx * 0.1, px, py, Math.max(rx, ry));
-    cGrad.addColorStop(0, 'rgba(6,8,14,0.38)');
-    cGrad.addColorStop(1, 'rgba(6,8,14,0)');
-    cCtx.save();
-    cCtx.translate(px, py);
-    cCtx.scale(rx / Math.max(rx, ry), ry / Math.max(rx, ry));
-    cCtx.translate(-px, -py);
-    cCtx.fillStyle = cGrad;
-    cCtx.beginPath();
-    cCtx.arc(px, py, Math.max(rx, ry), 0, Math.PI * 2);
-    cCtx.fill();
-    cCtx.restore();
   }
 
   // Subtle branching tar cracks
@@ -704,11 +689,11 @@ export function createAsphaltNormalMap(maxAnisotropy = 8) {
   ctx.fillStyle = '#808080';
   ctx.fillRect(0, 0, size, size);
 
-  // Fine mineral grain height
-  for (let i = 0; i < 32000; i++) {
-    const v = 90 + Math.floor(rand() * 88);
+  // Ultra-subtle fine mineral grain height (smooth silky tarmac, zero harsh ripple!)
+  for (let i = 0; i < 18000; i++) {
+    const v = 118 + Math.floor(rand() * 20);
     ctx.fillStyle = `rgb(${v},${v},${v})`;
-    ctx.fillRect(rand() * size, rand() * size, 1 + rand() * 2.2, 1 + rand() * 2.2);
+    ctx.fillRect(rand() * size, rand() * size, 1.2, 1.2);
   }
 
   // Slight depressed tire wear ruts across 4 lanes
@@ -716,38 +701,38 @@ export function createAsphaltNormalMap(maxAnisotropy = 8) {
     for (const off of [-0.045, 0.045]) {
       const cx = (lc + off) * size;
       const g = ctx.createLinearGradient(cx - 18, 0, cx + 18, 0);
-      g.addColorStop(0, 'rgba(85,85,85,0)');
-      g.addColorStop(0.5, 'rgba(72,72,72,0.55)');
-      g.addColorStop(1, 'rgba(85,85,85,0)');
+      g.addColorStop(0, 'rgba(116,116,116,0)');
+      g.addColorStop(0.5, 'rgba(104,104,104,0.55)');
+      g.addColorStop(1, 'rgba(116,116,116,0)');
       ctx.fillStyle = g;
       ctx.fillRect(cx - 18, 0, 36, size);
     }
   }
 
   // Shoulder rumble strip grooves
-  ctx.fillStyle = '#282828';
+  ctx.fillStyle = '#555555';
   for (let y = 0; y < size; y += 16) {
     ctx.fillRect(size * 0.022, y, 5, 7);
     ctx.fillRect(size * 0.978 - 5, y, 5, 7);
   }
 
   // Subtle branching cracks
-  ctx.strokeStyle = '#1d1d1d';
-  ctx.lineWidth = 1.6;
-  for (let i = 0; i < 16; i++) {
+  ctx.strokeStyle = '#5e5e5e';
+  ctx.lineWidth = 1.2;
+  for (let i = 0; i < 10; i++) {
     let x = rand() * size;
     let y = rand() * size;
     ctx.beginPath();
     ctx.moveTo(x, y);
-    for (let s = 0; s < 6; s++) {
-      x += (rand() - 0.5) * 20;
+    for (let s = 0; s < 5; s++) {
+      x += (rand() - 0.5) * 18;
       y += 14 + rand() * 14;
       ctx.lineTo(x, y);
     }
     ctx.stroke();
   }
 
-  const nCanvas = heightCanvasToNormalCanvas(hCanvas, 2.3);
+  const nCanvas = heightCanvasToNormalCanvas(hCanvas, 0.85);
   return finalizeTexture(nCanvas, { srgb: false, anisotropy: maxAnisotropy });
 }
 
