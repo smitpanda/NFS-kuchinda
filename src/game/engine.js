@@ -48,6 +48,7 @@ import { VEHICLES, getVehicleById } from './vehicles.js';
 import { CarPhysics } from './physics.js';
 import { RacingAudio } from './audio.js';
 import { createGlowSprite, createSmokeSprite } from './textures.js';
+import { getMapRecord, loadSettings, recordRaceResult, saveSettings } from './storage.js';
 
 const CAMERA_MODES = ['CHASE', 'FAR', 'HOOD'];
 const TOTAL_LAPS = 3;
@@ -61,13 +62,32 @@ export class GameEngine {
     this.timeOfDay = 'dusk';
     this.cameraModeIndex = 0;
 
-    // Game phase: 'garage' | 'countdown' | 'racing' | 'finished'
+    // Game phase: 'garage' | 'countdown' | 'racing' | 'paused' | 'finished'
     this.phase = 'garage';
+    this.paused = false;
+    this.settings = loadSettings();
+    this.weather = this.settings.weather || 'clear';
     this.countdownTimer = 0;
     this.lastCountdownNum = 4;
     this.finishStandings = [];
+    this.recordResult = null;
     this.position = 1;
     this.nearMissTimer = 0;
+
+    // Drift combo state
+    this.driftCombo = 1;
+    this.driftActiveScore = 0;
+    this.driftTotalScore = 0;
+    this.driftChainTimer = 0;
+    this.driftLostTimer = 0;
+
+    // FPS counter
+    this.fpsAccum = 0;
+    this.fpsFrames = 0;
+    this.fpsValue = 60;
+
+    // Haptics state
+    this.lastNosState = false;
 
     this.garageAngle = 0.62;
     this.currentVehicle = VEHICLES[0];
@@ -202,13 +222,21 @@ export class GameEngine {
 
     this.audio = new RacingAudio();
     this.audio.setEvMode(!!this.currentVehicle.isEv);
+    this.audio.setVolumes({
+      master: this.settings.masterVol,
+      engine: this.settings.engineVol,
+      sfx: this.settings.sfxVol,
+    });
 
     this.rivals = [];
     this._spawnRivals();
 
-    // ---------------- PARTICLES & PERSISTENT SKID MARKS ----------------
+    // ---------------- PARTICLES, RAIN & PERSISTENT SKID MARKS ----------------
     this._initParticles();
+    this._initRain();
     this._initSkidMarks();
+    this.applyGraphicsPreset(this.settings.graphicsPreset);
+    this.setWeather(this.weather);
 
     this._snapCamera();
 
@@ -235,34 +263,35 @@ export class GameEngine {
     const isDay = this.timeOfDay === 'day';
     this.track.setTimeOfDay(this.timeOfDay);
     if (isDay) {
-      this.fog.color.setHex(0xb8ccd9);
-      this.fog.density = tr.fogDensity * 0.6;
-      this.skyMat.uniforms.topColor.value.setHex(0x1f6fb2);
-      this.skyMat.uniforms.midColor.value.setHex(0x63a4d8);
-      this.skyMat.uniforms.horizonColor.value.setHex(0xcbdbe8);
-      this.skyMat.uniforms.sunColor.value.setHex(0xfff1c9);
+      this.fog.color.setHex(this.weather === 'rain' ? 0x6f8494 : 0xb8ccd9);
+      this.fog.density = tr.fogDensity * (this.weather === 'rain' ? 1.15 : this.weather === 'mist' ? 1.25 : 0.6);
+      this.skyMat.uniforms.topColor.value.setHex(this.weather === 'rain' ? 0x2c4257 : 0x1f6fb2);
+      this.skyMat.uniforms.midColor.value.setHex(this.weather === 'rain' ? 0x4f687d : 0x63a4d8);
+      this.skyMat.uniforms.horizonColor.value.setHex(this.weather === 'rain' ? 0x7e92a1 : 0xcbdbe8);
+      this.skyMat.uniforms.sunColor.value.setHex(this.weather === 'rain' ? 0xdbe6ef : 0xfff1c9);
     } else if (tr.mood === 'ghati') {
-      this.fog.color.setHex(0x1b1222);
-      this.fog.density = tr.fogDensity;
+      this.fog.color.setHex(this.weather === 'rain' ? 0x120d17 : 0x1b1222);
+      this.fog.density = tr.fogDensity * (this.weather === 'mist' ? 1.45 : this.weather === 'rain' ? 1.3 : 1.0);
       this.skyMat.uniforms.topColor.value.setHex(0x09081a);
-      this.skyMat.uniforms.midColor.value.setHex(0x281838);
-      this.skyMat.uniforms.horizonColor.value.setHex(0x6e2b36);
+      this.skyMat.uniforms.midColor.value.setHex(this.weather === 'rain' ? 0x1a1226 : 0x281838);
+      this.skyMat.uniforms.horizonColor.value.setHex(this.weather === 'rain' ? 0x422029 : 0x6e2b36);
       this.skyMat.uniforms.sunColor.value.setHex(0xff7728);
     } else if (tr.mood === 'forest') {
       this.fog.color.setHex(0x0a1714);
-      this.fog.density = tr.fogDensity;
+      this.fog.density = tr.fogDensity * (this.weather === 'mist' ? 1.38 : this.weather === 'rain' ? 1.25 : 1.0);
       this.skyMat.uniforms.topColor.value.setHex(0x040b12);
       this.skyMat.uniforms.midColor.value.setHex(0x0e2228);
       this.skyMat.uniforms.horizonColor.value.setHex(0x203235);
       this.skyMat.uniforms.sunColor.value.setHex(0xff8c42);
     } else {
-      this.fog.color.setHex(0x0b1020);
-      this.fog.density = tr.fogDensity;
-      this.skyMat.uniforms.topColor.value.setHex(0x050814);
-      this.skyMat.uniforms.midColor.value.setHex(0x101c36);
-      this.skyMat.uniforms.horizonColor.value.setHex(0x2d243b);
+      this.fog.color.setHex(this.weather === 'rain' ? 0x070c17 : 0x0b1020);
+      this.fog.density = tr.fogDensity * (this.weather === 'mist' ? 1.5 : this.weather === 'rain' ? 1.32 : 1.0);
+      this.skyMat.uniforms.topColor.value.setHex(this.weather === 'rain' ? 0x040710 : 0x050814);
+      this.skyMat.uniforms.midColor.value.setHex(this.weather === 'rain' ? 0x0a1224 : 0x101c36);
+      this.skyMat.uniforms.horizonColor.value.setHex(this.weather === 'rain' ? 0x1c1c2e : 0x2d243b);
       this.skyMat.uniforms.sunColor.value.setHex(0xff6b35);
     }
+    this.track.setWeather(this.weather);
   }
 
   _spawnRivals() {
@@ -412,6 +441,147 @@ export class GameEngine {
     const dome = new THREE.Mesh(new THREE.SphereGeometry(1400, 32, 20), mat);
     this.scene.add(dome);
     return mat;
+  }
+
+  _initRain() {
+    this.rainCount = this.isMobile ? 200 : 450;
+    const positions = new Float32Array(this.rainCount * 6);
+    this.rainSeeds = [];
+    for (let i = 0; i < this.rainCount; i++) {
+      this.rainSeeds.push({
+        x: (Math.random() - 0.5) * 58,
+        y: Math.random() * 26,
+        z: (Math.random() - 0.5) * 58,
+        spd: 24 + Math.random() * 14,
+      });
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.LineBasicMaterial({
+      color: 0xcbe8ff,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+    });
+    this.rainLines = new THREE.LineSegments(geo, mat);
+    this.rainLines.frustumCulled = false;
+    this.rainLines.visible = false;
+    this.scene.add(this.rainLines);
+    this.sprayTimer = 0;
+  }
+
+  _updateRain(dt) {
+    if (!this.rainLines || this.weather !== 'rain') return;
+    const pos = this.rainLines.geometry.attributes.position.array;
+    const cp = this.camera.position;
+    const fwd = new THREE.Vector3(Math.sin(this.physics.heading), 0, Math.cos(this.physics.heading));
+    const tilt = Math.min(2.6, this.physics.speedMs * 0.042);
+
+    for (let i = 0; i < this.rainCount; i++) {
+      const s = this.rainSeeds[i];
+      s.y -= s.spd * dt;
+      if (s.y < -4) {
+        s.y = 22 + Math.random() * 6;
+        s.x = (Math.random() - 0.5) * 58;
+        s.z = (Math.random() - 0.5) * 58;
+      }
+      const bx = cp.x + s.x;
+      const by = cp.y + s.y - 6;
+      const bz = cp.z + s.z;
+      const o = i * 6;
+      pos[o] = bx;
+      pos[o + 1] = by;
+      pos[o + 2] = bz;
+      pos[o + 3] = bx - fwd.x * tilt;
+      pos[o + 4] = by + 1.55;
+      pos[o + 5] = bz - fwd.z * tilt;
+    }
+    this.rainLines.geometry.attributes.position.needsUpdate = true;
+  }
+
+  _vibrate(pattern) {
+    if (this.settings.haptics && typeof navigator !== 'undefined' && navigator.vibrate) {
+      try {
+        navigator.vibrate(pattern);
+      } catch {
+        // Safe fallback on unsupported browsers
+      }
+    }
+  }
+
+  setWeather(weather) {
+    this.weather = weather;
+    this.settings.weather = weather;
+    saveSettings(this.settings);
+    if (this.rainLines) this.rainLines.visible = weather === 'rain';
+    this.physics.weatherGrip = weather === 'rain' ? 0.86 : weather === 'mist' ? 0.96 : 1.0;
+    this.audio.setRainAmbience(weather === 'rain');
+    this._applyTrackMood();
+  }
+
+  updateSettings(partial) {
+    this.settings = { ...this.settings, ...partial };
+    saveSettings(this.settings);
+    this.audio.setVolumes({
+      master: this.settings.masterVol,
+      engine: this.settings.engineVol,
+      sfx: this.settings.sfxVol,
+    });
+    if (partial.graphicsPreset) {
+      this.applyGraphicsPreset(partial.graphicsPreset);
+    }
+    if (partial.weather) {
+      this.setWeather(partial.weather);
+    }
+  }
+
+  applyGraphicsPreset(preset) {
+    const resolved = preset === 'auto' ? (this.isMobile ? 'medium' : 'high') : preset;
+    const cfgMap = {
+      low: { pr: 1.0, shadow: 512, bloom: false, cubeRate: 0, blur: false, exposure: 1.04 },
+      medium: { pr: 1.25, shadow: 1024, bloom: true, bloomScale: 0.5, cubeRate: 0, blur: false, exposure: 1.06 },
+      high: { pr: Math.min(window.devicePixelRatio || 1, 1.75), shadow: 2048, bloom: true, bloomScale: 0.75, cubeRate: 0.28, blur: true, exposure: 1.08 },
+      ultra: { pr: Math.min(window.devicePixelRatio || 1, 2.0), shadow: 2048, bloom: true, bloomScale: 1.0, cubeRate: 0.14, blur: true, exposure: 1.1 },
+    };
+    const cfg = cfgMap[resolved] || cfgMap.high;
+    this.activeCubeRate = cfg.cubeRate;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.pr));
+    this.dirLight.shadow.mapSize.set(cfg.shadow, cfg.shadow);
+    if (this.dirLight.shadow.map) {
+      this.dirLight.shadow.map.dispose();
+      this.dirLight.shadow.map = null;
+    }
+    this.bloomPass.enabled = cfg.bloom;
+    if (cfg.bloom && cfg.bloomScale) {
+      const w = this.container.clientWidth;
+      const h = Math.max(1, this.container.clientHeight);
+      this.bloomPass.setSize(Math.max(1, Math.floor(w * cfg.bloomScale)), Math.max(1, Math.floor(h * cfg.bloomScale)));
+    }
+    if (this.blurPass) this.blurPass.enabled = cfg.blur;
+    this.renderer.toneMappingExposure = cfg.exposure;
+    if (this.car && this.cubeRT) {
+      this.car.setEnvMap(cfg.cubeRate > 0 ? this.cubeRT.texture : null);
+    }
+  }
+
+  togglePause() {
+    if (this.phase === 'racing' || this.phase === 'countdown') {
+      this.paused = true;
+      this.phaseBeforePause = this.phase;
+      this.phase = 'paused';
+      this._emitHud(false);
+    } else if (this.phase === 'paused') {
+      this.resume();
+    }
+  }
+
+  resume() {
+    if (this.phase === 'paused') {
+      this.paused = false;
+      this.phase = this.phaseBeforePause || 'racing';
+      this.lastTime = performance.now();
+      this._emitHud(false);
+    }
   }
 
   _initParticles() {
@@ -575,6 +745,7 @@ export class GameEngine {
     this.currentTrackId = tr.id;
 
     this.scene.remove(this.track.group);
+    this.track.dispose();
     this.track = buildTrack(tr.id, this.maxAniso);
     this.scene.add(this.track.group);
     this._applyTrackMood();
@@ -589,10 +760,17 @@ export class GameEngine {
 
   startRace() {
     this.audio.unlock();
+    this.paused = false;
     this.physics.resetToStart();
     this._clearSkids();
     this._spawnRivals();
     this.finishStandings = [];
+    this.recordResult = null;
+    this.driftCombo = 1;
+    this.driftActiveScore = 0;
+    this.driftTotalScore = 0;
+    this.driftChainTimer = 0;
+    this.driftLostTimer = 0;
     this.phase = 'countdown';
     this.countdownTimer = 3.2;
     this.lastCountdownNum = 4;
@@ -602,6 +780,7 @@ export class GameEngine {
   }
 
   openGarage() {
+    this.paused = false;
     this.phase = 'garage';
     this.physics.resetToStart();
     this._spawnRivals();
@@ -695,6 +874,10 @@ export class GameEngine {
         break;
       case 'KeyT':
         if (!e.repeat) this.toggleTimeOfDay();
+        break;
+      case 'Escape':
+      case 'KeyP':
+        if (!e.repeat) this.togglePause();
         break;
       case 'BracketRight':
         if (!e.repeat && this.phase !== 'finished') {
@@ -808,12 +991,18 @@ export class GameEngine {
             this.shakeAmount = Math.max(this.shakeAmount, 0.25);
             this._spawnSparks(r.worldPos.clone().add(new THREE.Vector3(0, 0.6, 0)), new THREE.Vector3(nx, 0.3, nz), 8);
             this.audio.playImpact(0.45);
+            this._vibrate(40);
+            if (this.driftActiveScore > 40) {
+              this.driftActiveScore = 0;
+              this.driftCombo = 1;
+              this.driftLostTimer = 1.0;
+            }
           } else if (dist < 6.4 && p.speedKmh > 90 && r.nearMissCooldown <= 0) {
-            // High-speed Near-Miss NOS refill!
             r.nearMissCooldown = 3.2;
             p.grantNos(0.18);
             this.nearMissTimer = 1.35;
             this.audio.playNearMiss();
+            this._vibrate(22);
           }
         }
       } else {
@@ -1011,8 +1200,17 @@ export class GameEngine {
       cameraMode: CAMERA_MODES[this.cameraModeIndex],
       isDrifting: p.driftAmount > 0.25,
       driftMeters: Math.round(this.driftMeters),
+      driftCombo: this.driftCombo,
+      driftActiveScore: Math.round(this.driftActiveScore),
+      driftTotalScore: Math.round(this.driftTotalScore),
+      driftLost: this.driftLostTimer > 0,
       isNosActive: p.isNosActive,
       nearMissActive: this.nearMissTimer > 0,
+      topSpeedKmh: Math.round(p.topSpeedKmh),
+      weather: this.weather,
+      fps: Math.round(this.fpsValue),
+      mapRecord: getMapRecord(this.currentTrackId),
+      recordResult: this.recordResult,
       muted: this.audio.muted,
       vehicleId: this.currentVehicle.id,
       paintColor: this.currentPaint,
@@ -1032,7 +1230,32 @@ export class GameEngine {
     this.lastTime = now;
     const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
 
+    // Smooth FPS counter
+    this.fpsAccum += rawDt;
+    this.fpsFrames += 1;
+    if (this.fpsAccum >= 0.5) {
+      this.fpsValue = this.fpsFrames / this.fpsAccum;
+      this.fpsAccum = 0;
+      this.fpsFrames = 0;
+    }
+
+    if (this.phase === 'paused') {
+      this.audio.update({
+        rpmNorm: 0.16,
+        gear: 1,
+        throttle: 0,
+        driftAmount: 0,
+        isNos: false,
+        speedKmh: 0,
+        paused: true,
+        dt,
+      });
+      this.composer.render();
+      return;
+    }
+
     this.nearMissTimer = Math.max(0, this.nearMissTimer - dt);
+    this.driftLostTimer = Math.max(0, this.driftLostTimer - dt);
 
     // Handle 3... 2... 1... GO! countdown
     if (this.phase === 'countdown') {
@@ -1041,10 +1264,12 @@ export class GameEngine {
       if (num < this.lastCountdownNum && num >= 1 && num <= 3) {
         this.lastCountdownNum = num;
         this.audio.playCountdownBeep(false);
+        this._vibrate(25);
       }
       if (this.countdownTimer <= 0) {
         this.phase = 'racing';
         this.audio.playCountdownBeep(true);
+        this._vibrate([45, 30, 80]);
       }
     }
 
@@ -1053,15 +1278,29 @@ export class GameEngine {
     this.physics.step(dt, { ...this.input, frozen });
     const p = this.physics;
 
-    // Lap chime / 3-lap Finish transition!
+    // NOS ignition haptic pulse
+    if (p.isNosActive && !this.lastNosState && !frozen) {
+      this._vibrate(30);
+    }
+    this.lastNosState = p.isNosActive && !frozen;
+
+    // Lap chime / 3-lap Finish + localStorage NEW RECORD check!
     if (p.lapCompletedFlag && this.phase === 'racing') {
       if (p.lap > TOTAL_LAPS) {
         this.phase = 'finished';
         this.finishStandings = [...(this._standingsCache || [])];
+        this.recordResult = recordRaceResult(this.currentTrackId, {
+          bestLapMs: p.bestLapMs,
+          raceTimeMs: p.raceTime,
+          topSpeedKmh: p.topSpeedKmh,
+          driftScore: this.driftTotalScore,
+        });
         this.audio.playLapChime(true);
+        this._vibrate([70, 40, 70, 40, 120]);
         this._emitHud(false);
       } else {
         this.audio.playLapChime(false);
+        this._vibrate(40);
       }
     }
 
@@ -1086,10 +1325,22 @@ export class GameEngine {
       this._spawnSparks(p.lastImpact.pos, p.lastImpact.normal, 12);
       this.shakeAmount = Math.max(this.shakeAmount, 0.35 * p.lastImpact.strength);
       this.audio.playImpact(p.lastImpact.strength);
+      this._vibrate(Math.round(35 + p.lastImpact.strength * 55));
+      if (this.driftActiveScore > 40) {
+        this.driftActiveScore = 0;
+        this.driftCombo = 1;
+        this.driftLostTimer = 1.0;
+      }
     }
 
+    // Drift combo accumulation & banking extra NOS refill on clean finish!
     if (p.driftAmount > 0.22 && p.speedKmh > 30 && this.phase === 'racing') {
       this.driftMeters += p.speedMs * dt;
+      this.driftActiveScore += p.speedMs * dt * 4.5;
+      this.driftChainTimer = 1.8;
+      if (this.driftActiveScore > 550) this.driftCombo = 3;
+      else if (this.driftActiveScore > 220) this.driftCombo = 2;
+
       this.smokeSpawnTimer += dt;
       if (this.smokeSpawnTimer > (this.isMobile ? 0.055 : 0.032)) {
         this.smokeSpawnTimer = 0;
@@ -1104,8 +1355,32 @@ export class GameEngine {
         this.skidTimer = 0;
         this._addSkidPair();
       }
-    } else if (this.driftMeters > 0) {
-      this.driftMeters = 0;
+    } else {
+      if (this.driftChainTimer > 0) {
+        this.driftChainTimer -= dt;
+        if (this.driftChainTimer <= 0 && this.driftActiveScore > 0) {
+          const banked = this.driftActiveScore * this.driftCombo;
+          this.driftTotalScore += banked;
+          // Reward clean drift combo with bonus NOS refill!
+          p.grantNos(Math.min(0.28, (banked / 2400) * 0.28));
+          this.driftActiveScore = 0;
+          this.driftCombo = 1;
+          this.driftMeters = 0;
+        }
+      }
+    }
+
+    // Subtle tire water-spray mist in Monsoon Rain mode
+    if (this.weather === 'rain' && p.speedKmh > 45 && this.phase === 'racing') {
+      this.sprayTimer += dt;
+      if (this.sprayTimer > (this.isMobile ? 0.09 : 0.055)) {
+        this.sprayTimer = 0;
+        for (const off of this.car.rearWheelOffsets) {
+          const wp = off.clone().applyQuaternion(p.orientation).add(p.visualPos);
+          wp.y += 0.22;
+          this._spawnSmoke(wp, 0.38);
+        }
+      }
     }
 
     const isDay = this.timeOfDay === 'day';
@@ -1118,12 +1393,14 @@ export class GameEngine {
 
     this.track.update(dt);
     this._updateParticles(dt);
+    this._updateRain(dt);
     this._updateCamera(dt);
 
     // Throttled CubeCamera update around hero car so glossy flake paint reflects live track lights & bridge!
-    if (this.cubeCam) {
+    if (this.cubeCam && (this.activeCubeRate || 0) > 0) {
       this.cubeTimer += dt;
-      if (this.cubeTimer >= (this.phase === 'garage' ? 0.45 : 0.24)) {
+      const rate = this.phase === 'garage' ? 0.45 : this.activeCubeRate;
+      if (this.cubeTimer >= rate) {
         this.cubeTimer = 0;
         this.cubeCam.position.copy(p.visualPos).add(new THREE.Vector3(0, 1.35, 0));
         this.car.root.visible = false;
@@ -1152,6 +1429,9 @@ export class GameEngine {
       driftAmount: this.phase === 'racing' ? p.driftAmount : 0,
       isNos: p.isNosActive && !frozen,
       speedKmh: p.speedKmh,
+      onCurb: this.phase === 'racing' && p.onCurb,
+      dt,
+      paused: false,
     });
 
     this.composer.render();
@@ -1171,6 +1451,11 @@ export class GameEngine {
     window.removeEventListener('keyup', this._onKeyUp);
     window.removeEventListener('pointerdown', this._onPointerUnlock);
     this.audio.dispose();
+    this.track.dispose();
+    if (this.rainLines) {
+      this.rainLines.geometry.dispose();
+      this.rainLines.material.dispose();
+    }
     if (this.cubeRT) this.cubeRT.dispose();
     if (this.envRenderTarget) this.envRenderTarget.dispose();
     this.pmrem.dispose();

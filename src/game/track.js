@@ -1055,10 +1055,41 @@ export function buildTrack(trackIdOrAniso = 'kuchinda-town', maybeAniso = 8) {
     }
   }
 
+  function setWeather(weather) {
+    if (weather === 'rain') {
+      roadMat.roughness = 0.48;
+      roadMat.metalness = 0.36;
+      curbMat.roughness = 0.42;
+    } else if (weather === 'mist') {
+      roadMat.roughness = 0.72;
+      roadMat.metalness = 0.22;
+      curbMat.roughness = 0.62;
+    } else {
+      roadMat.roughness = 0.84;
+      roadMat.metalness = 0.16;
+      curbMat.roughness = 0.68;
+    }
+  }
+
   function update(dt) {
     if (waterShaderMat) {
       waterShaderMat.uniforms.uTime.value += dt;
     }
+  }
+
+  function dispose() {
+    group.traverse((obj) => {
+      if (obj.geometry) obj.geometry.dispose();
+      const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
+      for (const m of mats) {
+        if (m.map) m.map.dispose();
+        if (m.normalMap) m.normalMap.dispose();
+        if (m.roughnessMap) m.roughnessMap.dispose();
+        if (m.bumpMap) m.bumpMap.dispose();
+        if (m.emissiveMap) m.emissiveMap.dispose();
+        m.dispose();
+      }
+    });
   }
 
   return {
@@ -1072,7 +1103,9 @@ export function buildTrack(trackIdOrAniso = 'kuchinda-town', maybeAniso = 8) {
     queryNearest,
     sampleAtT,
     setTimeOfDay,
+    setWeather,
     update,
+    dispose,
   };
 }
 

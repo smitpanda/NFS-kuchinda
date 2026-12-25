@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { GameEngine } from './game/engine.js';
 import { VEHICLES, getVehicleById } from './game/vehicles.js';
 import { TRACKS, getTrackById } from './game/track.js';
+import { loadSettings } from './game/storage.js';
 
 function formatTime(ms) {
   if (ms == null || Number.isNaN(ms)) return '--:--.--';
@@ -19,9 +20,20 @@ function ordinal(n) {
   return `${n}th`;
 }
 
+const WEATHER_OPTIONS = [
+  { id: 'clear', label: 'CLEAR' },
+  { id: 'mist', label: 'DUSK MIST' },
+  { id: 'rain', label: 'MONSOON RAIN' },
+];
+
+const GRAPHICS_PRESETS = ['auto', 'low', 'medium', 'high', 'ultra'];
+
 export default function App() {
   const mountRef = useRef(null);
   const engineRef = useRef(null);
+
+  const [settings, setSettings] = useState(() => loadSettings());
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   // Mobile Gyro Steering state
   const [gyroEnabled, setGyroEnabled] = useState(false);
@@ -52,8 +64,17 @@ export default function App() {
     cameraMode: 'CHASE',
     isDrifting: false,
     driftMeters: 0,
+    driftCombo: 1,
+    driftActiveScore: 0,
+    driftTotalScore: 0,
+    driftLost: false,
     isNosActive: false,
     nearMissActive: false,
+    topSpeedKmh: 0,
+    weather: settings.weather || 'clear',
+    fps: 60,
+    mapRecord: { bestLapMs: null, bestRaceMs: null, topSpeedKmh: 0, bestDriftScore: 0 },
+    recordResult: null,
     muted: false,
     vehicleId: VEHICLES[0].id,
     paintColor: VEHICLES[0].defaultColor,
@@ -76,7 +97,7 @@ export default function App() {
     };
   }, []);
 
-  // DeviceOrientation Gyro Tilt Steering handler (orientation-aware + deadzone + smoothing + clamp)
+  // Orientation-aware DeviceOrientation Gyro Tilt Steering
   useEffect(() => {
     if (!gyroEnabled) {
       engineRef.current?.setGyroSteer(0);
@@ -89,14 +110,15 @@ export default function App() {
       let raw = 0;
       if (angle === 90) raw = -(e.beta ?? 0);
       else if (angle === -90 || angle === 270) raw = e.beta ?? 0;
-      else raw = e.gamma ?? 0; // Portrait default
+      else raw = e.gamma ?? 0;
 
       if (gyroBaseRef.current === null) gyroBaseRef.current = raw;
       const delta = raw - gyroBaseRef.current;
       const deadzone = 3.0;
+      const sens = settings.gyroSensitivity || 1.0;
       let steer = 0;
       if (Math.abs(delta) > deadzone) {
-        steer = -((delta - Math.sign(delta) * deadzone) / 22.0);
+        steer = -(((delta - Math.sign(delta) * deadzone) / 22.0) * sens);
       }
       steer = Math.max(-1, Math.min(1, steer));
       gyroSmoothRef.current += (steer - gyroSmoothRef.current) * 0.28;
@@ -108,7 +130,15 @@ export default function App() {
       window.removeEventListener('deviceorientation', onOrient, true);
       engineRef.current?.setGyroSteer(0);
     };
-  }, [gyroEnabled]);
+  }, [gyroEnabled, settings.gyroSensitivity]);
+
+  const applySetting = (partial) => {
+    setSettings((prev) => {
+      const next = { ...prev, ...partial };
+      engineRef.current?.updateSettings(partial);
+      return next;
+    });
+  };
 
   const handleToggleGyro = async () => {
     if (gyroEnabled) {
@@ -201,8 +231,19 @@ export default function App() {
   const handleSelectTrack = (id) => {
     engineRef.current?.selectTrack(id);
   };
-  const handleStartRace = () => engineRef.current?.startRace();
-  const handleOpenGarage = () => engineRef.current?.openGarage();
+  const handleStartRace = () => {
+    setSettingsOpen(false);
+    engineRef.current?.startRace();
+  };
+  const handleOpenGarage = () => {
+    setSettingsOpen(false);
+    engineRef.current?.openGarage();
+  };
+  const handlePauseToggle = () => engineRef.current?.togglePause();
+  const handleResume = () => {
+    setSettingsOpen(false);
+    engineRef.current?.resume();
+  };
 
   const driftHandleStat = Math.round((currentVehicle.stats.drift + currentVehicle.stats.handling) * 0.5);
 
@@ -210,7 +251,6 @@ export default function App() {
     <div className={`game-shell ${hud.isNosActive ? 'nos-active' : ''}`}>
       <div ref={mountRef} className="canvas-mount" />
 
-      {/* Asphalt 8-style radial speed lines */}
       <div
         className={`speed-lines-overlay ${hud.isNosActive ? 'nos' : ''}`}
         style={{ opacity: speedStreakAlpha.toFixed(3) }}
@@ -250,9 +290,12 @@ export default function App() {
                   ? currentTrack.shortName
                   : hud.phase === 'finished'
                     ? 'RACE COMPLETE'
-                    : hud.sector}
+                    : hud.phase === 'paused'
+                      ? 'PAUSED'
+                      : hud.sector}
               </span>
             </div>
+            {settings.showFps && <div className="fps-pill">{hud.fps} FPS</div>}
           </div>
 
           {isRacingView && (
@@ -277,9 +320,6 @@ export default function App() {
           <div className="hud-actions">
             {isRacingView && (
               <>
-                <button type="button" className="hud-btn" onClick={handleOpenGarage} title="Garage / Maps">
-                  GARAGE
-                </button>
                 <button
                   type="button"
                   className={`hud-btn gyro-btn ${gyroEnabled ? 'active' : ''}`}
@@ -306,16 +346,25 @@ export default function App() {
             <button type="button" className={`hud-btn ${hud.muted ? 'muted' : ''}`} onClick={handleToggleMute} title="Mute Audio (M)">
               {hud.muted ? 'MUTE' : 'SFX'}
             </button>
+            {hud.phase === 'garage' && (
+              <button type="button" className="hud-btn" onClick={() => setSettingsOpen(true)} title="Settings">
+                ⚙
+              </button>
+            )}
+            {isRacingView && (
+              <button type="button" className="hud-btn pause-btn" onClick={handlePauseToggle} title="Pause (Esc / P)">
+                ❚❚
+              </button>
+            )}
           </div>
         </div>
 
         {gyroNote && <div className="gyro-toast">{gyroNote}</div>}
 
-        {/* GARAGE & MAP SELECTOR */}
+        {/* GARAGE & MAP + WEATHER SELECTOR */}
         {hud.phase === 'garage' && (
           <div className="garage-overlay">
             <div className="garage-mid">
-              {/* Car Info & Stats */}
               <div className="garage-info-card">
                 <div className="garage-meta">
                   <span className="garage-class">
@@ -362,12 +411,25 @@ export default function App() {
                   ))}
                 </div>
 
+                {/* Weather Selector */}
+                <div className="weather-row" role="radiogroup" aria-label="Weather condition">
+                  {WEATHER_OPTIONS.map((w) => (
+                    <button
+                      key={w.id}
+                      type="button"
+                      className={`weather-chip ${hud.weather === w.id ? 'active' : ''}`}
+                      onClick={() => applySetting({ weather: w.id })}
+                    >
+                      {w.label}
+                    </button>
+                  ))}
+                </div>
+
                 <button type="button" className="drive-btn" onClick={handleStartRace}>
                   RACE · 3 LAPS ▸
                 </button>
               </div>
 
-              {/* 5-Track Map Picker */}
               <div className="map-picker-card">
                 <div className="map-picker-title">SELECT CIRCUIT ({TRACKS.length} MAPS)</div>
                 <div className="map-list">
@@ -390,10 +452,15 @@ export default function App() {
                     );
                   })}
                 </div>
+                {(hud.mapRecord?.bestLapMs != null || hud.mapRecord?.topSpeedKmh > 0) && (
+                  <div className="record-bar">
+                    <span>BEST LAP: <strong>{formatTime(hud.mapRecord.bestLapMs)}</strong></span>
+                    <span>TOP: <strong>{hud.mapRecord.topSpeedKmh} KM/H</strong></span>
+                  </div>
+                )}
               </div>
             </div>
 
-            {/* 12-Car Strip */}
             <div className="roster-strip" role="listbox" aria-label="12-car roster">
               {VEHICLES.map((v) => {
                 const selected = v.id === currentVehicle.id;
@@ -425,16 +492,139 @@ export default function App() {
           </div>
         )}
 
+        {/* PAUSE MENU */}
+        {hud.phase === 'paused' && !settingsOpen && (
+          <div className="finish-overlay">
+            <div className="finish-card pause-card">
+              <div className="finish-kicker">{currentTrack.shortName} · LAP {hud.lap}/3</div>
+              <div className="finish-rank pause-title">PAUSED</div>
+              <div className="pause-menu-stack">
+                <button type="button" className="drive-btn" onClick={handleResume}>RESUME</button>
+                <button type="button" className="garage-back-btn" onClick={handleStartRace}>RESTART</button>
+                <button type="button" className="garage-back-btn" onClick={() => setSettingsOpen(true)}>SETTINGS</button>
+                <button type="button" className="garage-back-btn" onClick={handleOpenGarage}>GARAGE</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* SETTINGS MODAL */}
+        {settingsOpen && (
+          <div className="finish-overlay">
+            <div className="finish-card settings-card">
+              <div className="finish-kicker">SYSTEM PREFERENCES</div>
+              <div className="settings-title">SETTINGS</div>
+
+              <div className="setting-group">
+                <span className="setting-lbl">GRAPHICS PRESET</span>
+                <div className="preset-row">
+                  {GRAPHICS_PRESETS.map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      className={`preset-btn ${settings.graphicsPreset === p ? 'active' : ''}`}
+                      onClick={() => applySetting({ graphicsPreset: p })}
+                    >
+                      {p.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="setting-slider">
+                <span>MASTER VOL</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={settings.masterVol}
+                  onChange={(e) => applySetting({ masterVol: Number(e.target.value) })}
+                />
+                <span>{Math.round(settings.masterVol * 100)}%</span>
+              </div>
+              <div className="setting-slider">
+                <span>ENGINE VOL</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={settings.engineVol}
+                  onChange={(e) => applySetting({ engineVol: Number(e.target.value) })}
+                />
+                <span>{Math.round(settings.engineVol * 100)}%</span>
+              </div>
+              <div className="setting-slider">
+                <span>SFX VOL</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={settings.sfxVol}
+                  onChange={(e) => applySetting({ sfxVol: Number(e.target.value) })}
+                />
+                <span>{Math.round(settings.sfxVol * 100)}%</span>
+              </div>
+              <div className="setting-slider">
+                <span>GYRO SENS</span>
+                <input
+                  type="range"
+                  min="0.5"
+                  max="2.0"
+                  step="0.1"
+                  value={settings.gyroSensitivity}
+                  onChange={(e) => applySetting({ gyroSensitivity: Number(e.target.value) })}
+                />
+                <span>{settings.gyroSensitivity.toFixed(1)}×</span>
+              </div>
+
+              <div className="toggle-row">
+                <button
+                  type="button"
+                  className={`hud-btn ${settings.haptics ? 'active-toggle' : ''}`}
+                  onClick={() => applySetting({ haptics: !settings.haptics })}
+                >
+                  HAPTICS: {settings.haptics ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  className={`hud-btn ${settings.showFps ? 'active-toggle' : ''}`}
+                  onClick={() => applySetting({ showFps: !settings.showFps })}
+                >
+                  FPS: {settings.showFps ? 'ON' : 'OFF'}
+                </button>
+              </div>
+
+              <button type="button" className="drive-btn" onClick={() => setSettingsOpen(false)}>
+                DONE
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* FINISH RESULTS SCREEN */}
         {hud.phase === 'finished' && (
           <div className="finish-overlay">
             <div className="finish-card">
               <div className="finish-kicker">3-LAP RACE COMPLETE · {currentTrack.shortName}</div>
-              <div className="finish-rank">{ordinal(hud.position)} PLACE</div>
-              <div className="finish-time">TIME: {formatTime(hud.raceTimeMs)}</div>
-              {hud.bestLapMs != null && (
-                <div className="finish-best">BEST LAP: {formatTime(hud.bestLapMs)}</div>
+              {hud.recordResult?.anyNew && (
+                <div className="new-record-badge">★ NEW RECORD!</div>
               )}
+              <div className="finish-rank">{ordinal(hud.position)} PLACE</div>
+              <div className="finish-time">
+                TIME: {formatTime(hud.raceTimeMs)}
+                {hud.recordResult?.flags?.newBestRace && <span className="rec-tag">NEW</span>}
+              </div>
+              <div className="finish-best">
+                BEST LAP: {formatTime(hud.bestLapMs)}
+                {hud.recordResult?.flags?.newBestLap && <span className="rec-tag">NEW</span>}
+              </div>
+              <div className="finish-spd">
+                TOP SPEED: {hud.topSpeedKmh} KM/H · DRIFT: {hud.driftTotalScore} PTS
+                {hud.recordResult?.flags?.newTopSpeed && <span className="rec-tag">NEW</span>}
+              </div>
 
               <div className="standings-list">
                 {(hud.standings || []).map((row, idx) => (
@@ -463,9 +653,10 @@ export default function App() {
           <>
             <div className="status-center">
               {hud.nearMissActive && <span className="status-badge nearmiss">NEAR MISS +NOS!</span>}
-              {hud.isDrifting && (
+              {hud.driftLost && <span className="status-badge lost">COMBO LOST</span>}
+              {(hud.isDrifting || hud.driftActiveScore > 0) && (
                 <span className="status-badge drift">
-                  DRIFT{hud.driftMeters > 3 ? ` · ${hud.driftMeters}M` : ''}
+                  DRIFT x{hud.driftCombo} · {hud.driftActiveScore}
                 </span>
               )}
               {hud.isNosActive && <span className="status-badge nos">NOS BOOST</span>}
@@ -476,8 +667,8 @@ export default function App() {
                 <span><kbd>WASD</kbd> Drive</span>
                 <span><kbd>SPACE</kbd> Drift</span>
                 <span><kbd>SHIFT</kbd> NOS</span>
+                <span><kbd>P</kbd> Pause</span>
                 <span><kbd>C</kbd> Cam</span>
-                <span><kbd>T</kbd> Dusk/Day</span>
               </div>
 
               <div className="speed-cluster">

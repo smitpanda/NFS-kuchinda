@@ -63,6 +63,9 @@ export class CarPhysics {
     this.isNosActive = false;
     this.isBraking = false;
     this.isDrifting = false;
+    this.onCurb = false;
+    this.weatherGrip = 1.0;
+    this.topSpeedKmh = 0;
     this.gear = 1;
     this.rpmNorm = 0.2;
     this.pitch = 0;
@@ -123,6 +126,9 @@ export class CarPhysics {
     this.isNosActive = false;
     this.isBraking = false;
     this.isDrifting = false;
+    this.onCurb = false;
+    this.weatherGrip = 1.0;
+    this.topSpeedKmh = 0;
     this.gear = 1;
     this.rpmNorm = 0.16;
     this.pitch = 0;
@@ -133,6 +139,9 @@ export class CarPhysics {
     this.lap = 1;
     this.raceTime = 0;
     this.currentLapMs = 0;
+    this.bestLapMs = null;
+    this.topSpeedKmh = 0;
+    this.onCurb = false;
     this.hasStarted = false;
     this._syncOrientation();
     this.visualPos.set(startPos.x, startPos.y, startPos.z);
@@ -255,7 +264,9 @@ export class CarPhysics {
       vLat -= steerInput * 9.5 * dt;
     }
 
-    const latGrip = driftTrigger ? prof.driftGrip : this.isDrifting ? prof.driftGrip * 1.55 : prof.latGrip;
+    const latGrip =
+      (driftTrigger ? prof.driftGrip : this.isDrifting ? prof.driftGrip * 1.55 : prof.latGrip) *
+      this.weatherGrip;
     vLat *= Math.exp(-latGrip * dt);
 
     // Clamp excessive sideways slide so car stays drivable and fun
@@ -323,6 +334,9 @@ export class CarPhysics {
       }
     }
 
+    // Curb detection for tactile rumble-strip audio + subtle feedback
+    this.onCurb = Math.abs(sample.lateral) > 8.65 && Math.abs(sample.lateral) <= maxLatRoad;
+
     // Lock Y smoothly to interpolated spline road height (eliminates seam hops)
     this.body.position.y = THREE.MathUtils.lerp(this.body.position.y, sample.roadY, 1 - Math.exp(-28 * dt));
     this.visualPos.set(this.body.position.x, this.body.position.y, this.body.position.z);
@@ -332,6 +346,7 @@ export class CarPhysics {
     this.lateralSpeed = vLat;
     this.speedMs = Math.hypot(this.body.velocity.x, this.body.velocity.z);
     this.speedKmh = this.speedMs * 3.6;
+    if (this.speedKmh > this.topSpeedKmh) this.topSpeedKmh = this.speedKmh;
 
     const rawDrift = THREE.MathUtils.clamp((Math.abs(vLat) - 2.4) / 11.0, 0, 1);
     this.driftAmount = THREE.MathUtils.lerp(this.driftAmount, speedKmhNow > 30 ? rawDrift : 0, 1 - Math.exp(-10 * dt));
