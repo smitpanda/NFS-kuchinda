@@ -51,6 +51,38 @@ body,
   height: 100% !important;
 }
 
+.speed-lines-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-conic-gradient(
+    from 0deg at 50% 52%,
+    rgba(255, 255, 255, 0) 0deg 8deg,
+    rgba(220, 244, 255, 0.22) 8deg 8.9deg,
+    rgba(255, 255, 255, 0) 8.9deg 15deg
+  );
+  -webkit-mask-image: radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 0, 0.85) 88%, #000 100%);
+  mask-image: radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 0, 0.85) 88%, #000 100%);
+  transition: opacity 0.12s linear;
+  mix-blend-mode: screen;
+}
+
+.speed-lines-overlay.nos {
+  background: repeating-conic-gradient(
+    from 0deg at 50% 52%,
+    rgba(0, 229, 255, 0) 0deg 6deg,
+    rgba(0, 229, 255, 0.42) 6deg 7.1deg,
+    rgba(0, 229, 255, 0) 7.1deg 12deg
+  );
+  animation: speedPulse 0.16s linear infinite;
+}
+
+@keyframes speedPulse {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.035); }
+  100% { transform: scale(1); }
+}
+
 .vignette-overlay {
   position: absolute;
   inset: 0;
@@ -59,7 +91,39 @@ body,
   transition: box-shadow 0.25s ease;
 }
 
-.game-shell.nos-active .vignette-overlay {
+.game-shell.nos-active .speed-lines-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-conic-gradient(
+    from 0deg at 50% 52%,
+    rgba(255, 255, 255, 0) 0deg 8deg,
+    rgba(220, 244, 255, 0.22) 8deg 8.9deg,
+    rgba(255, 255, 255, 0) 8.9deg 15deg
+  );
+  -webkit-mask-image: radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 0, 0.85) 88%, #000 100%);
+  mask-image: radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 0, 0.85) 88%, #000 100%);
+  transition: opacity 0.12s linear;
+  mix-blend-mode: screen;
+}
+
+.speed-lines-overlay.nos {
+  background: repeating-conic-gradient(
+    from 0deg at 50% 52%,
+    rgba(0, 229, 255, 0) 0deg 6deg,
+    rgba(0, 229, 255, 0.42) 6deg 7.1deg,
+    rgba(0, 229, 255, 0) 7.1deg 12deg
+  );
+  animation: speedPulse 0.16s linear infinite;
+}
+
+@keyframes speedPulse {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.035); }
+  100% { transform: scale(1); }
+}
+
+.vignette-overlay {
   box-shadow: inset 0 0 90px rgba(0, 217, 255, 0.35);
 }
 
@@ -620,19 +684,24 @@ body,
 
 .roster-strip {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   overflow-x: auto;
   padding: 4px 2px 6px;
   pointer-events: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+}
+
+.roster-strip::-webkit-scrollbar {
+  display: none;
 }
 
 .roster-chip {
-  flex: 0 0 auto;
+  flex: 1 0 auto;
+  min-width: 96px;
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 8px 13px;
+  gap: 7px;
+  padding: 7px 10px;
   border-radius: 10px;
   background: rgba(8, 12, 24, 0.68);
   border: 1px solid rgba(148, 163, 184, 0.22);
@@ -797,6 +866,23 @@ body,
   .sector-block {
     display: none;
   }
+  .garage-info-card {
+    padding: 12px 14px;
+    width: 100%;
+  }
+  .garage-car-name {
+    font-size: 18px;
+  }
+  .garage-tagline {
+    font-size: 12px;
+    margin-bottom: 8px;
+  }
+  .stat-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 12px;
+    margin-bottom: 10px;
+  }
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
@@ -810,5 +896,18 @@ body,
   }
   .speed-num {
     font-size: 32px;
+  }
+  .garage-info-card {
+    width: min(290px, 48vw);
+    padding: 10px 12px;
+  }
+  .garage-car-name {
+    font-size: 16px;
+  }
+  .garage-tagline {
+    display: none;
+  }
+  .roster-strip {
+    padding: 2px;
   }
 }

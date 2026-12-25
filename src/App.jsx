@@ -29,6 +29,7 @@ export default function App() {
     timeOfDay: 'dusk',
     cameraMode: 'CHASE',
     isDrifting: false,
+    driftMeters: 0,
     isNosActive: false,
     muted: false,
     vehicleId: VEHICLES[0].id,
@@ -130,9 +131,20 @@ export default function App() {
     setHud((p) => ({ ...p, garageOpen: next }));
   };
 
+  const speedStreakAlpha = hud.garageOpen
+    ? 0
+    : Math.min(1, Math.max(0, (hud.speedKmh - 145) / 145) * 0.65 + (hud.isNosActive ? 0.65 : 0));
+
   return (
     <div className={`game-shell ${hud.isNosActive ? 'nos-active' : ''}`}>
       <div ref={mountRef} className="canvas-mount" />
+
+      {/* Asphalt 8-style radial speed lines (zero GPU cost!) */}
+      <div
+        className={`speed-lines-overlay ${hud.isNosActive ? 'nos' : ''}`}
+        style={{ opacity: speedStreakAlpha.toFixed(3) }}
+        aria-hidden="true"
+      />
 
       <div className="vignette-overlay" aria-hidden="true" />
 
@@ -298,7 +310,11 @@ export default function App() {
           <>
             {/* Dynamic Status Badges */}
             <div className="status-center">
-              {hud.isDrifting && <span className="status-badge drift">DRIFT</span>}
+              {hud.isDrifting && (
+                <span className="status-badge drift">
+                  DRIFT{hud.driftMeters > 3 ? ` · ${hud.driftMeters}M` : ''}
+                </span>
+              )}
               {hud.isNosActive && <span className="status-badge nos">NOS BOOST</span>}
             </div>
 

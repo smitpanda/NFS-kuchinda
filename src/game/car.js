@@ -487,6 +487,143 @@ function addExhausts(group, v, chromeMat, carbonMat) {
 }
 
 /**
+ * Adds bespoke brand-iconic sculpted 3D details so all 12 cars are unmistakably unique.
+ */
+function addSignatureDetails(group, v, paintMat, carbonMat, chromeMat) {
+  const d = v.dims;
+  const hL = d.length * 0.5;
+  const belt = d.groundClearance + d.bodyHeight;
+  const topY = belt + d.cabinHeight;
+
+  if (v.id === 'lamborghini') {
+    // Hex side intake fins, louvered V12 engine bay cover, front aero canards
+    for (let i = 0; i < 4; i++) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(d.width * 0.44, 0.04, 0.14), carbonMat);
+      slat.position.set(0, belt + 0.09, -hL + 0.65 + i * 0.24);
+      slat.rotation.x = 0.22;
+      group.add(slat);
+    }
+    for (const sx of [-1, 1]) {
+      const buttress = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.26, 0.92), paintMat);
+      buttress.position.set(sx * (d.width * 0.29), belt + 0.14, -hL + 0.96);
+      buttress.rotation.x = -0.18;
+      group.add(buttress);
+      const canard = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.24), carbonMat);
+      canard.position.set(sx * (d.width * 0.47), d.groundClearance + 0.18, hL - 0.34);
+      canard.rotation.y = sx * 0.25;
+      group.add(canard);
+    }
+  } else if (v.id === 'ferrari') {
+    // Rear engine window bay with red V6 valve cover hint
+    const bay = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.04, 0.86), carbonMat);
+    bay.position.set(0, belt + 0.05, -hL + 0.98);
+    group.add(bay);
+    const engineRed = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.05, 0.56),
+      new THREE.MeshStandardMaterial({ color: 0xd90429, metalness: 0.5, roughness: 0.35 })
+    );
+    engineRed.position.set(0, belt + 0.06, -hL + 0.98);
+    group.add(engineRed);
+  } else if (v.id === 'porsche-gt3') {
+    // Dual hood aero extractor vents + rear deck intake grille
+    for (const sx of [-0.30, 0.30]) {
+      const vent = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, 0.32), carbonMat);
+      vent.position.set(sx, belt - 0.09, hL - 0.92);
+      vent.rotation.x = 0.22;
+      group.add(vent);
+    }
+    const deckGrille = new THREE.Mesh(new THREE.BoxGeometry(d.width * 0.52, 0.05, 0.34), carbonMat);
+    deckGrille.position.set(0, belt + 0.04, -hL + 0.56);
+    group.add(deckGrille);
+  } else if (v.id === 'bmw-m4') {
+    // Iconic BMW M-Sport triple color grille accent stripes + power dome hood
+    const mCols = [0x00a1e4, 0x1d4ed8, 0xdc2626];
+    mCols.forEach((col, i) => {
+      const stripe = new THREE.Mesh(
+        new THREE.BoxGeometry(0.032, 0.28, 0.11),
+        new THREE.MeshBasicMaterial({ color: col })
+      );
+      stripe.position.set(-0.28 + i * 0.045, d.groundClearance + d.bodyHeight * 0.38, hL + 0.015);
+      group.add(stripe);
+    });
+    const dome = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.07, 1.15), paintMat);
+    dome.position.set(0, belt + 0.01, hL - 1.05);
+    dome.rotation.x = 0.08;
+    group.add(dome);
+  } else if (v.id === 'nissan-gtr') {
+    // Dual hood NACA air ducts
+    for (const sx of [-0.34, 0.34]) {
+      const duct = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.38), carbonMat);
+      duct.position.set(sx, belt - 0.01, hL - 1.12);
+      duct.rotation.x = 0.09;
+      group.add(duct);
+    }
+  } else if (v.id === 'toyota-supra') {
+    // Signature double-bubble roof contour ridges
+    for (const sx of [-0.30, 0.30]) {
+      const bubble = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.055, 0.92), paintMat);
+      bubble.position.set(sx, topY + 0.02, d.cabinZ + 0.02);
+      group.add(bubble);
+    }
+  } else if (v.id === 'tata-safari') {
+    // Dark Edition muscular skid plates, step bars & sleek hood lettering trim
+    const skidF = new THREE.Mesh(new THREE.BoxGeometry(d.width * 0.56, 0.12, 0.14), chromeMat);
+    skidF.position.set(0, d.groundClearance + 0.05, hL - 0.02);
+    group.add(skidF);
+    const skidR = new THREE.Mesh(new THREE.BoxGeometry(d.width * 0.54, 0.11, 0.14), chromeMat);
+    skidR.position.set(0, d.groundClearance + 0.07, -hL + 0.02);
+    group.add(skidR);
+    for (const sx of [-1, 1]) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, d.wheelbaseHalf * 1.48), chromeMat);
+      step.position.set(sx * (d.width * 0.50), d.groundClearance + 0.02, 0);
+      group.add(step);
+    }
+  } else if (v.id === 'mahindra-xev9s') {
+    // Futuristic cyan EV lower aero strip + shark-fin antenna
+    const evTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(d.width * 0.78, 0.032, 0.10),
+      new THREE.MeshBasicMaterial({ color: 0x00f0ff })
+    );
+    evTrim.position.set(0, d.groundClearance + 0.08, hL + 0.005);
+    group.add(evTrim);
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.24), carbonMat);
+    fin.position.set(0, topY + 0.07, d.cabinZ - 0.78);
+    group.add(fin);
+  } else if (v.id === 'mahindra-scorpion') {
+    // Bold silver front/rear skid plates & rugged side steps
+    const skid = new THREE.Mesh(new THREE.BoxGeometry(d.width * 0.62, 0.16, 0.16), chromeMat);
+    skid.position.set(0, d.groundClearance + 0.06, hL - 0.02);
+    group.add(skid);
+    for (const sx of [-1, 1]) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.07, d.wheelbaseHalf * 1.5), carbonMat);
+      step.position.set(sx * (d.width * 0.51), d.groundClearance + 0.02, 0);
+      group.add(step);
+    }
+  } else if (v.id === 'maruti-baleno') {
+    // Signature chrome smile bar below front grille
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(d.width * 0.56, 0.04, 0.09), chromeMat);
+    bar.position.set(0, d.groundClearance + d.bodyHeight * 0.30, hL + 0.01);
+    group.add(bar);
+  } else if (v.id === 'vinfast-vf7') {
+    // Subtle sculpted side shoulder accent trim & roof shark-fin
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.13, 0.22), paintMat);
+    fin.position.set(0, topY + 0.06, d.cabinZ - 0.74);
+    group.add(fin);
+  } else if (v.id === 'hyundai-i20n') {
+    // Signature N-Line red side skirt & rear diffuser pinstripes
+    const redMat = new THREE.MeshBasicMaterial({ color: 0xff2e4c });
+    for (const sx of [-1, 1]) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.032, d.wheelbaseHalf * 1.66), redMat);
+      stripe.position.set(sx * (d.width * 0.505), d.groundClearance + 0.045, 0);
+      group.add(stripe);
+    }
+    const rearRed = new THREE.Mesh(new THREE.BoxGeometry(d.width * 0.80, 0.032, 0.09), redMat);
+    rearRed.position.set(0, d.groundClearance + 0.05, -hL - 0.015);
+    group.add(rearRed);
+  }
+}
+
+/**
  * Main factory: builds a sculpted, clearcoat-metallic multi-part 3D car for any roster profile.
  */
 export function buildSportsCar(vehicle = VEHICLES[0], paintOverride = null) {
@@ -677,6 +814,7 @@ export function buildSportsCar(vehicle = VEHICLES[0], paintOverride = null) {
   addGrille(bodyTilt, vehicle, carbonMat, chromeMat);
   addTaillights(bodyTilt, vehicle, tailLightMat, brakeLightMat);
   addWing(bodyTilt, vehicle, paintMat, carbonMat);
+  addSignatureDetails(bodyTilt, vehicle, paintMat, carbonMat, chromeMat);
   const nosFlames = addExhausts(bodyTilt, vehicle, chromeMat, carbonMat);
 
   const plate = new THREE.Mesh(
@@ -700,6 +838,11 @@ export function buildSportsCar(vehicle = VEHICLES[0], paintOverride = null) {
   const tailGlow = new THREE.PointLight(0xff1e32, 2.5, 13, 1.8);
   tailGlow.position.set(0, 0.44, -d.length * 0.5 - 0.92);
   bodyTilt.add(tailGlow);
+
+  // Asphalt 8-style electric cyan NOS thruster light kissing the wet asphalt!
+  const nosLight = new THREE.PointLight(0x00e5ff, 0, 18, 1.6);
+  nosLight.position.set(0, 0.48, -d.length * 0.5 - 1.25);
+  bodyTilt.add(nosLight);
 
   // ---------------- 4. MULTI-SPOKE ALLOY WHEELS + ROTORS + CALIPERS ----------------
   const wheelCoords = [
@@ -789,6 +932,7 @@ export function buildSportsCar(vehicle = VEHICLES[0], paintOverride = null) {
     headSpotL.intensity = isDay ? 8 : 68;
     headSpotR.intensity = isDay ? 8 : 68;
     headlightMat.emissiveIntensity = isDay ? 1.2 : 3.3;
+    nosLight.intensity = isNos ? (isDay ? 6 : 16) : 0;
 
     const flicker = 0.85 + Math.random() * 0.45;
     for (let i = 0; i < nosFlames.length; i++) {

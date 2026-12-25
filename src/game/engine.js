@@ -24,6 +24,10 @@ export class GameEngine {
     this.garageAngle = 0.62;
     this.currentVehicle = VEHICLES[0];
     this.currentPaint = this.currentVehicle.defaultColor;
+    this.isMobile =
+      window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches ||
+      Math.min(window.innerWidth, window.innerHeight) < 760;
+    this.driftMeters = 0;
 
     this.input = {
       throttle: false,
@@ -40,7 +44,7 @@ export class GameEngine {
       powerPreference: 'high-performance',
       stencil: false,
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.35 : 2));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
@@ -77,8 +81,12 @@ export class GameEngine {
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.composer.addPass(this.renderPass);
 
+    const bloomScale = this.isMobile ? 0.5 : 1.0;
     this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(container.clientWidth, container.clientHeight),
+      new THREE.Vector2(
+        Math.max(1, Math.floor(container.clientWidth * bloomScale)),
+        Math.max(1, Math.floor(container.clientHeight * bloomScale))
+      ),
       0.34, // Conservative strength so road/sky stay sharp
       0.42, // Soft tight glow radius
       0.92  // High threshold: ONLY headlights, taillights, chevrons, lamps, NOS
@@ -93,7 +101,8 @@ export class GameEngine {
     this.dirLight = new THREE.DirectionalLight(0x9fc2ff, 1.5);
     this.dirLight.position.set(80, 110, -40);
     this.dirLight.castShadow = true;
-    this.dirLight.shadow.mapSize.set(2048, 2048);
+    const shadowSize = this.isMobile ? 1024 : 2048;
+    this.dirLight.shadow.mapSize.set(shadowSize, shadowSize);
     this.dirLight.shadow.camera.near = 10;
     this.dirLight.shadow.camera.far = 280;
     const d = 52;
@@ -453,10 +462,10 @@ export class GameEngine {
     const right = new THREE.Vector3(Math.cos(p.heading), 0, -Math.sin(p.heading));
     const speedFrac = THREE.MathUtils.clamp(p.speedKmh / 270, 0, 1);
 
-    // Dynamic FOV pull-back for blazing speed feel
+    // Dynamic Asphalt 8 FOV pull-back for blazing speed feel
     const baseFov = mode === 'HOOD' ? 66 : mode === 'FAR' ? 60 : 58;
-    const targetFov = baseFov + speedFrac * 15 + (p.isNosActive ? 6.5 : 0);
-    this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 1 - Math.exp(-5.5 * dt));
+    const targetFov = baseFov + speedFrac * 16.5 + (p.isNosActive ? 9.5 : 0);
+    this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 1 - Math.exp(-6.2 * dt));
     this.camera.updateProjectionMatrix();
 
     // Micro shake on NOS, very high speed, or guardrail scrape
@@ -702,7 +711,8 @@ export class GameEngine {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     this.composer.setSize(w, h);
-    this.bloomPass.setSize(w, h);
+    const bs = this.isMobile ? 0.5 : 1.0;
+    this.bloomPass.setSize(Math.max(1, Math.floor(w * bs)), Math.max(1, Math.floor(h * bs)));
   }
 
   _loop(now) {
@@ -738,10 +748,12 @@ export class GameEngine {
       this.audio.playImpact(p.lastImpact.strength);
     }
 
-    // Tire smoke & persistent asphalt skid marks during drift
+    // Tire smoke, drift distance & persistent asphalt skid marks during drift
     if (p.driftAmount > 0.22 && p.speedKmh > 30) {
+      this.driftMeters += p.speedMs * dt;
       this.smokeSpawnTimer += dt;
-      if (this.smokeSpawnTimer > 0.032) {
+      const smokeInterval = this.isMobile ? 0.055 : 0.032;
+      if (this.smokeSpawnTimer > smokeInterval) {
         this.smokeSpawnTimer = 0;
         for (const off of this.car.rearWheelOffsets) {
           const wp = off.clone().applyQuaternion(p.orientation).add(p.visualPos);
@@ -750,10 +762,12 @@ export class GameEngine {
         }
       }
       this.skidTimer += dt;
-      if (this.skidTimer > 0.028) {
+      if (this.skidTimer > (this.isMobile ? 0.042 : 0.028)) {
         this.skidTimer = 0;
         this._addSkidPair();
       }
+    } else if (this.driftMeters > 0) {
+      this.driftMeters = 0;
     }
 
     // Directional shadow frustum follows the car smoothly
@@ -803,6 +817,7 @@ export class GameEngine {
         timeOfDay: this.timeOfDay,
         cameraMode: CAMERA_MODES[this.cameraModeIndex],
         isDrifting: p.driftAmount > 0.25,
+        driftMeters: Math.round(this.driftMeters),
         isNosActive: p.isNosActive,
         muted: this.audio.muted,
         vehicleId: this.currentVehicle.id,
