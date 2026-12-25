@@ -619,3 +619,214 @@ export function createGlowSprite() {
   tex.needsUpdate = true;
   return tex;
 }
+
+/**
+ * Generates a seamless micro-metallic flake tangent-space normal map for clearcoat paint.
+ */
+export function createMetallicFlakeNormalMap() {
+  const size = 256;
+  const rand = seededRandom(77312);
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  const d = img.data;
+  for (let i = 0; i < size * size; i++) {
+    // Random tiny tilt normal centered around (0, 0, 1) -> RGB (128, 128, 255)
+    const nx = (rand() - 0.5) * 0.42;
+    const ny = (rand() - 0.5) * 0.42;
+    const nz = Math.sqrt(Math.max(0.01, 1 - nx * nx - ny * ny));
+    d[i * 4] = Math.floor((nx * 0.5 + 0.5) * 255);
+    d[i * 4 + 1] = Math.floor((ny * 0.5 + 0.5) * 255);
+    d[i * 4 + 2] = Math.floor((nz * 0.5 + 0.5) * 255);
+    d[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return finalizeTexture(canvas, { repeatX: 6, repeatY: 6, srgb: false, anisotropy: 4 });
+}
+
+/**
+ * Converts a grayscale height canvas into a true tangent-space normal map via Sobel filter.
+ */
+function heightCanvasToNormalCanvas(heightCanvas, strength = 2.0) {
+  const w = heightCanvas.width;
+  const h = heightCanvas.height;
+  const hCtx = heightCanvas.getContext('2d');
+  const src = hCtx.getImageData(0, 0, w, h).data;
+
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = w;
+  outCanvas.height = h;
+  const oCtx = outCanvas.getContext('2d');
+  const dst = oCtx.createImageData(w, h);
+  const od = dst.data;
+
+  const sample = (x, y) => {
+    const wx = ((x % w) + w) % w;
+    const wy = ((y % h) + h) % h;
+    return src[(wy * w + wx) * 4] / 255;
+  };
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const l = sample(x - 1, y);
+      const r = sample(x + 1, y);
+      const u = sample(x, y - 1);
+      const d = sample(x, y + 1);
+      let nx = (l - r) * strength;
+      let ny = (u - d) * strength;
+      let nz = 1.0;
+      const len = Math.hypot(nx, ny, nz);
+      nx /= len; ny /= len; nz /= len;
+      const idx = (y * w + x) * 4;
+      od[idx] = Math.floor((nx * 0.5 + 0.5) * 255);
+      od[idx + 1] = Math.floor((ny * 0.5 + 0.5) * 255);
+      od[idx + 2] = Math.floor((nz * 0.5 + 0.5) * 255);
+      od[idx + 3] = 255;
+    }
+  }
+  oCtx.putImageData(dst, 0, 0);
+  return outCanvas;
+}
+
+/**
+ * Generates crisp asphalt aggregate + rut + rumble-edge tangent-space normal map.
+ */
+export function createAsphaltNormalMap(maxAnisotropy = 8) {
+  const size = 512;
+  const rand = seededRandom(50119);
+  const hCanvas = document.createElement('canvas');
+  hCanvas.width = size;
+  hCanvas.height = size;
+  const ctx = hCanvas.getContext('2d');
+
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+
+  // Fine mineral grain height
+  for (let i = 0; i < 32000; i++) {
+    const v = 90 + Math.floor(rand() * 88);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(rand() * size, rand() * size, 1 + rand() * 2.2, 1 + rand() * 2.2);
+  }
+
+  // Slight depressed tire wear ruts across 4 lanes
+  for (const lc of [0.155, 0.385, 0.615, 0.845]) {
+    for (const off of [-0.045, 0.045]) {
+      const cx = (lc + off) * size;
+      const g = ctx.createLinearGradient(cx - 18, 0, cx + 18, 0);
+      g.addColorStop(0, 'rgba(85,85,85,0)');
+      g.addColorStop(0.5, 'rgba(72,72,72,0.55)');
+      g.addColorStop(1, 'rgba(85,85,85,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(cx - 18, 0, 36, size);
+    }
+  }
+
+  // Shoulder rumble strip grooves
+  ctx.fillStyle = '#282828';
+  for (let y = 0; y < size; y += 16) {
+    ctx.fillRect(size * 0.022, y, 5, 7);
+    ctx.fillRect(size * 0.978 - 5, y, 5, 7);
+  }
+
+  // Subtle branching cracks
+  ctx.strokeStyle = '#1d1d1d';
+  ctx.lineWidth = 1.6;
+  for (let i = 0; i < 16; i++) {
+    let x = rand() * size;
+    let y = rand() * size;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let s = 0; s < 6; s++) {
+      x += (rand() - 0.5) * 20;
+      y += 14 + rand() * 14;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  const nCanvas = heightCanvasToNormalCanvas(hCanvas, 2.3);
+  return finalizeTexture(nCanvas, { srgb: false, anisotropy: maxAnisotropy });
+}
+
+/**
+ * Generates beveled rumble-curb normal map so red/white apex strips catch grazing light.
+ */
+export function createCurbNormalMap(maxAnisotropy = 8) {
+  const w = 128;
+  const h = 512;
+  const hCanvas = document.createElement('canvas');
+  hCanvas.width = w;
+  hCanvas.height = h;
+  const ctx = hCanvas.getContext('2d');
+  ctx.fillStyle = '#909090';
+  ctx.fillRect(0, 0, w, h);
+
+  const stripes = 8;
+  const sh = h / stripes;
+  for (let i = 0; i < stripes; i++) {
+    const g = ctx.createLinearGradient(0, i * sh, 0, (i + 1) * sh);
+    g.addColorStop(0.0, '#404040');
+    g.addColorStop(0.18, '#d0d0d0');
+    g.addColorStop(0.82, '#d0d0d0');
+    g.addColorStop(1.0, '#404040');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, i * sh, w, sh);
+  }
+  const nCanvas = heightCanvasToNormalCanvas(hCanvas, 2.6);
+  return finalizeTexture(nCanvas, { srgb: false, anisotropy: maxAnisotropy });
+}
+
+/**
+ * Soft volumetric-style angled God Ray / sunbeam light-shaft gradient.
+ */
+export function createGodRayTexture() {
+  const w = 128;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  const gX = ctx.createLinearGradient(0, 0, w, 0);
+  gX.addColorStop(0, 'rgba(255,220,165,0)');
+  gX.addColorStop(0.5, 'rgba(255,226,180,0.45)');
+  gX.addColorStop(1, 'rgba(255,220,165,0)');
+  ctx.fillStyle = gX;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.globalCompositeOperation = 'destination-in';
+  const gY = ctx.createLinearGradient(0, 0, 0, h);
+  gY.addColorStop(0, 'rgba(255,255,255,0)');
+  gY.addColorStop(0.22, 'rgba(255,255,255,1)');
+  gY.addColorStop(0.85, 'rgba(255,255,255,0.35)');
+  gY.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = gY;
+  ctx.fillRect(0, 0, w, h);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Soft shimmering heat-haze distortion puff sprite for behind NOS exhaust flames.
+ */
+export function createHeatHazeTexture() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(size / 2, size / 2, 6, size / 2, size / 2, size / 2);
+  g.addColorStop(0, 'rgba(180,245,255,0.36)');
+  g.addColorStop(0.42, 'rgba(255,255,255,0.16)');
+  g.addColorStop(0.75, 'rgba(120,220,255,0.06)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}

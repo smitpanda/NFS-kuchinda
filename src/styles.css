@@ -871,7 +871,12 @@ body,
   border-left: 3px solid transparent;
   color: var(--text-main);
   cursor: pointer;
+  outline: none;
   transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.map-chip:focus-visible {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
 }
 
 .map-chip:hover {

@@ -1,9 +1,25 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { createContactShadowTexture } from './textures.js';
+import {
+  createContactShadowTexture,
+  createHeatHazeTexture,
+  createMetallicFlakeNormalMap,
+} from './textures.js';
 import { VEHICLES } from './vehicles.js';
 
 const gltfLoader = new GLTFLoader();
+let sharedFlakeNormal = null;
+let sharedHeatHazeTex = null;
+
+function getFlakeNormal() {
+  if (!sharedFlakeNormal) sharedFlakeNormal = createMetallicFlakeNormalMap();
+  return sharedFlakeNormal;
+}
+
+function getHeatHazeTex() {
+  if (!sharedHeatHazeTex) sharedHeatHazeTex = createHeatHazeTexture();
+  return sharedHeatHazeTex;
+}
 
 /**
  * Helper: extrudes a 2D side-profile THREE.Shape into a smooth beveled 3D hull
@@ -715,16 +731,23 @@ export function buildSportsCar(vehicle = VEHICLES[0], paintOverride = null, opti
 
   const paintColor = new THREE.Color(paintOverride || vehicle.defaultColor);
 
+  const flakeTex = getFlakeNormal();
   const paintMat = new THREE.MeshPhysicalMaterial({
     color: paintColor,
-    metalness: 0.78,
+    metalness: 0.80,
     roughness: 0.16,
+    normalMap: flakeTex,
+    normalScale: new THREE.Vector2(0.09, 0.09),
     clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
-    sheen: 0.35,
-    sheenRoughness: 0.35,
-    sheenColor: paintColor.clone().lerp(new THREE.Color(0xffffff), 0.5),
-    envMapIntensity: 1.45,
+    clearcoatRoughness: 0.045,
+    clearcoatNormalMap: flakeTex,
+    clearcoatNormalScale: new THREE.Vector2(0.035, 0.035),
+    iridescence: 0.16,
+    iridescenceIOR: 1.32,
+    sheen: 0.42,
+    sheenRoughness: 0.3,
+    sheenColor: paintColor.clone().lerp(new THREE.Color(0xffffff), 0.55),
+    envMapIntensity: 1.55,
     reflectivity: 1.0,
   });
 
@@ -901,6 +924,28 @@ export function buildSportsCar(vehicle = VEHICLES[0], paintOverride = null, opti
   addSignatureDetails(bodyTilt, vehicle, paintMat, carbonMat, chromeMat);
   const nosFlames = addExhausts(bodyTilt, vehicle, chromeMat, carbonMat);
 
+  // Subtle shimmering heat-haze sprites trailing behind NOS exhaust flames
+  const heatSprites = [];
+  if (!isRival) {
+    const hazeTex = getHeatHazeTex();
+    for (const sx of [-0.28, 0.28]) {
+      const hm = new THREE.SpriteMaterial({
+        map: hazeTex,
+        color: 0xdcf8ff,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const hs = new THREE.Sprite(hm);
+      hs.position.set(sx, d.groundClearance + 0.18, -d.length * 0.5 - 1.55);
+      hs.scale.set(0.9, 0.65, 1);
+      hs.visible = false;
+      bodyTilt.add(hs);
+      heatSprites.push(hs);
+    }
+  }
+
   const plate = new THREE.Mesh(
     new THREE.BoxGeometry(0.48, 0.13, 0.04),
     new THREE.MeshBasicMaterial({ color: 0xfef3c7 })
@@ -1003,7 +1048,16 @@ export function buildSportsCar(vehicle = VEHICLES[0], paintOverride = null, opti
 
   function setPaintColor(hex) {
     paintMat.color.set(hex);
-    paintMat.sheenColor.set(hex).lerp(new THREE.Color(0xffffff), 0.5);
+    paintMat.sheenColor.set(hex).lerp(new THREE.Color(0xffffff), 0.55);
+  }
+
+  function setEnvMap(envTex) {
+    paintMat.envMap = envTex;
+    glassMat.envMap = envTex;
+    chromeMat.envMap = envTex;
+    alloyMat.envMap = envTex;
+    paintMat.needsUpdate = true;
+    glassMat.needsUpdate = true;
   }
 
   // Optional .glb override loader (if /models/<id>.glb exists in public/models/)
@@ -1054,6 +1108,19 @@ export function buildSportsCar(vehicle = VEHICLES[0], paintOverride = null, opti
         f.scale.set(isCore ? 0.9 : 1.05, flicker * (isCore ? 1.0 : 1.25), isCore ? 0.9 : 1.05);
       }
     }
+
+    // Ripple shimmering heat haze behind exhausts during NOS Boost
+    const tNow = performance.now() * 0.012;
+    for (let i = 0; i < heatSprites.length; i++) {
+      const hs = heatSprites[i];
+      hs.visible = isNos;
+      if (isNos) {
+        const wave = 1.0 + Math.sin(tNow + i * 2.1) * 0.24;
+        hs.scale.set(1.15 * wave, 0.72 * (2.0 - wave * 0.6), 1);
+        hs.position.z = -d.length * 0.5 - 1.45 - ((tNow * 0.12 + i * 0.5) % 0.65);
+        hs.material.opacity = isDay ? 0.22 : 0.36;
+      }
+    }
   }
 
   return {
@@ -1061,6 +1128,7 @@ export function buildSportsCar(vehicle = VEHICLES[0], paintOverride = null, opti
     bodyTilt,
     paintMat,
     setPaintColor,
+    setEnvMap,
     updateVisuals,
     vehicle,
     rearWheelOffsets: [

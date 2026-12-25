@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import {
+  createAsphaltNormalMap,
   createAsphaltTextures,
   createBannerTexture,
   createBuildingFacadeTexture,
   createChevronTexture,
+  createCurbNormalMap,
   createCurbTexture,
+  createGodRayTexture,
   createGroundTexture,
   createGuardrailTexture,
   createStartLineTexture,
-  createWaterBumpTexture,
 } from './textures.js';
 
 export const ROAD_WIDTH = 18.0; // 4 wide lanes @ 4.5m each
@@ -369,14 +371,17 @@ export function buildTrack(trackIdOrAniso = 'kuchinda-town', maybeAniso = 8) {
 
   const group = new THREE.Group();
   const nightEmissives = [];
-  const animatedTextures = [];
+  const godRayMats = [];
+  let waterShaderMat = null;
 
-  // ---------------- 1. ROAD SURFACE ----------------
+  // ---------------- 1. ROAD SURFACE (Normal + Roughness + Relief) ----------------
   const asphaltTex = createAsphaltTextures(maxAnisotropy);
+  const asphaltNormal = createAsphaltNormalMap(maxAnisotropy);
   const vRepeat = totalLength / 18.0;
   asphaltTex.map.repeat.set(1, vRepeat);
   asphaltTex.roughnessMap.repeat.set(1, vRepeat);
   asphaltTex.bumpMap.repeat.set(1, vRepeat);
+  asphaltNormal.repeat.set(1, vRepeat);
 
   const roadPos = [];
   const roadNorm = [];
@@ -407,11 +412,13 @@ export function buildTrack(trackIdOrAniso = 'kuchinda-town', maybeAniso = 8) {
 
   const roadMat = new THREE.MeshStandardMaterial({
     map: asphaltTex.map,
+    normalMap: asphaltNormal,
+    normalScale: new THREE.Vector2(0.85, 0.85),
     roughnessMap: asphaltTex.roughnessMap,
     bumpMap: asphaltTex.bumpMap,
-    bumpScale: 0.08,
-    roughness: 0.85,
-    metalness: 0.14,
+    bumpScale: 0.06,
+    roughness: 0.84,
+    metalness: 0.16,
   });
   const roadMesh = new THREE.Mesh(roadGeo, roadMat);
   roadMesh.receiveShadow = true;
@@ -436,8 +443,16 @@ export function buildTrack(trackIdOrAniso = 'kuchinda-town', maybeAniso = 8) {
   );
 
   const curbTex = createCurbTexture(maxAnisotropy);
+  const curbNormal = createCurbNormalMap(maxAnisotropy);
   curbTex.repeat.set(1, totalLength / 7.5);
-  const curbMat = new THREE.MeshStandardMaterial({ map: curbTex, roughness: 0.72, metalness: 0.05 });
+  curbNormal.repeat.set(1, totalLength / 7.5);
+  const curbMat = new THREE.MeshStandardMaterial({
+    map: curbTex,
+    normalMap: curbNormal,
+    normalScale: new THREE.Vector2(0.95, 0.95),
+    roughness: 0.68,
+    metalness: 0.08,
+  });
   group.add(
     new THREE.Mesh(buildRibbonGeometry(frames, -HALF_ROAD - 0.82, -HALF_ROAD - 0.02, 0.08, 0.015), curbMat),
     new THREE.Mesh(buildRibbonGeometry(frames, HALF_ROAD + 0.02, HALF_ROAD + 0.82, 0.015, 0.08), curbMat)
@@ -528,20 +543,83 @@ export function buildTrack(trackIdOrAniso = 'kuchinda-town', maybeAniso = 8) {
     group.add(buildGantry(f, lm.title, lm.subtitle, lm.color, maxAnisotropy, nightEmissives, true));
   }
 
-  // ---------------- 5. WATER & CABLE-STAYED BRIDGE PYLONS ----------------
-  let waterMat = null;
+  // ---------------- 5. WATER (Animated Ripples + Underwater Caustics + Fresnel) ----------------
   if (trackDef.water) {
     const wCfg = trackDef.water;
-    const waterBump = createWaterBumpTexture(maxAnisotropy);
-    animatedTextures.push(waterBump);
-    waterMat = new THREE.MeshStandardMaterial({
-      color: 0x061522,
-      roughness: 0.16,
-      metalness: 0.85,
-      bumpMap: waterBump,
-      bumpScale: 0.25,
+    waterShaderMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uDeepColor: { value: new THREE.Color(0x041220) },
+        uShallowColor: { value: new THREE.Color(0x0a3854) },
+        uSkyColor: { value: new THREE.Color(0x1f355c) },
+        uSunColor: { value: new THREE.Color(0xff8c42) },
+        uSunDir: { value: new THREE.Vector3(-0.6, 0.18, -0.78).normalize() },
+      },
+      vertexShader: `
+        uniform float uTime;
+        varying vec3 vWorldPos;
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          vec3 p = position;
+          float wave = sin(p.x * 0.09 + uTime * 1.3) * 0.16 + cos(p.y * 0.11 - uTime * 1.1) * 0.14;
+          p.z += wave;
+          vec4 wp = modelMatrix * vec4(p, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uDeepColor;
+        uniform vec3 uShallowColor;
+        uniform vec3 uSkyColor;
+        uniform vec3 uSunColor;
+        uniform vec3 uSunDir;
+        varying vec3 vWorldPos;
+        varying vec2 vUv;
+
+        float causticPattern(vec2 p, float t) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          float minD = 1.0;
+          for (int y = -1; y <= 1; y++) {
+            for (int x = -1; x <= 1; x++) {
+              vec2 nb = vec2(float(x), float(y));
+              vec2 h = fract(sin(vec2(dot(i + nb, vec2(127.1, 311.7)), dot(i + nb, vec2(269.5, 183.3)))) * 43758.5453);
+              vec2 pt = nb + 0.5 + 0.42 * sin(t + 6.2831 * h) - f;
+              minD = min(minD, length(pt));
+            }
+          }
+          return pow(smoothstep(0.08, 0.65, minD), 2.4);
+        }
+
+        void main() {
+          vec2 flow = vWorldPos.xz * 0.065 + vec2(uTime * 0.18, uTime * 0.11);
+          float c1 = causticPattern(flow, uTime * 0.85);
+          float c2 = causticPattern(flow * 1.45 - vec2(uTime * 0.22, -uTime * 0.12), uTime * 1.05);
+          float caustics = clamp((c1 + c2) * 0.55, 0.0, 1.0);
+
+          // Procedural ripple normal
+          float nx = cos(vWorldPos.x * 0.26 + uTime * 1.7) * 0.16 + sin(vWorldPos.z * 0.19 - uTime * 1.2) * 0.1;
+          float nz = sin(vWorldPos.z * 0.28 + uTime * 1.5) * 0.16;
+          vec3 N = normalize(vec3(nx, 1.0, nz));
+          vec3 V = normalize(cameraPosition - vWorldPos);
+          float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
+
+          vec3 base = mix(uDeepColor, uShallowColor, caustics * 0.58);
+          base += vec3(0.08, 0.42, 0.58) * caustics * 0.48;
+          vec3 col = mix(base, uSkyColor, fresnel * 0.72);
+
+          vec3 H = normalize(uSunDir + V);
+          float spec = pow(max(dot(N, H), 0.0), 64.0);
+          col += uSunColor * spec * 1.15;
+
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
     });
-    const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(wCfg.w, wCfg.d), waterMat);
+    const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(wCfg.w, wCfg.d, 48, 36), waterShaderMat);
     waterMesh.rotation.x = -Math.PI / 2;
     waterMesh.position.set(wCfg.x, wCfg.y, wCfg.z);
     group.add(waterMesh);
@@ -758,6 +836,14 @@ export function buildTrack(trackIdOrAniso = 'kuchinda-town', maybeAniso = 8) {
       const awning = new THREE.Mesh(new THREE.BoxGeometry(w + 1.1, 0.28, d + 1.1), roofMat);
       awning.position.y = 3.6;
       bGroup.add(awning);
+      // Soft dark AO base strip grounding building onto terrain
+      const baseAo = new THREE.Mesh(
+        new THREE.PlaneGeometry(w + 4.8, d + 4.8),
+        new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.42, depthWrite: false })
+      );
+      baseAo.rotation.x = -Math.PI / 2;
+      baseAo.position.y = 0.08;
+      bGroup.add(baseAo);
       group.add(bGroup);
     }
   }
@@ -785,7 +871,17 @@ export function buildTrack(trackIdOrAniso = 'kuchinda-town', maybeAniso = 8) {
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3b2c20, roughness: 0.95 });
   const crownGeo1 = new THREE.ConeGeometry(3.2, 7.2, 7);
   const crownGeo2 = new THREE.ConeGeometry(2.3, 5.8, 7);
-  const crownMat = new THREE.MeshStandardMaterial({ color: trackDef.mood === 'forest' ? 0x133820 : 0x163322, roughness: 0.88 });
+  // Warm backlit leaf translucency / subsurface glow material
+  const crownMat = new THREE.MeshPhysicalMaterial({
+    color: trackDef.mood === 'forest' ? 0x164427 : 0x1a3d28,
+    emissive: trackDef.mood === 'ghati' ? 0x3a1c0a : 0x102916,
+    emissiveIntensity: 0.35,
+    roughness: 0.78,
+    sheen: 0.65,
+    sheenRoughness: 0.65,
+    sheenColor: new THREE.Color(trackDef.mood === 'ghati' ? 0xffa04a : 0x56a868),
+  });
+  nightEmissives.push({ mat: crownMat, dusk: 0.32, day: 0.14 });
 
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treePositions.length);
   const crowns1 = new THREE.InstancedMesh(crownGeo1, crownMat, treePositions.length);
@@ -808,6 +904,30 @@ export function buildTrack(trackIdOrAniso = 'kuchinda-town', maybeAniso = 8) {
   crowns1.instanceMatrix.needsUpdate = true;
   crowns2.instanceMatrix.needsUpdate = true;
   group.add(trunks, crowns1, crowns2);
+
+  // Subtle angled God Ray / sunbeam light shafts along Forest Hairpins & Badrama Ghati
+  if (trackDef.forestRanges?.length) {
+    const rayTex = createGodRayTexture();
+    const rayMat = new THREE.MeshBasicMaterial({
+      map: rayTex,
+      color: trackDef.mood === 'ghati' ? 0xffaa55 : 0xffe0a8,
+      transparent: true,
+      opacity: trackDef.mood === 'forest' ? 0.095 : 0.08,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    godRayMats.push(rayMat);
+    const rayGeo = new THREE.PlaneGeometry(14, 42);
+    for (let i = 0; i < SAMPLES; i += 44) {
+      const f = frames[i];
+      if (!inRanges(f.t, trackDef.forestRanges)) continue;
+      const shaft = new THREE.Mesh(rayGeo, rayMat);
+      shaft.position.copy(f.pos).addScaledVector(f.right, (rand() - 0.5) * 8).add(new THREE.Vector3(0, 17, 0));
+      shaft.rotation.set(0.18, Math.atan2(f.tan.x, f.tan.z) + 0.35, -0.46);
+      group.add(shaft);
+    }
+  }
 
   // ---------------- 10. FAST NEAREST-FRAME QUERY ----------------
   const tempDiff = new THREE.Vector3();
@@ -921,17 +1041,23 @@ export function buildTrack(trackIdOrAniso = 'kuchinda-town', maybeAniso = 8) {
     for (const item of nightEmissives) {
       item.mat.emissiveIntensity = isDay ? item.day : item.dusk;
     }
-    if (waterMat) {
-      waterMat.color.setHex(isDay ? 0x0e4f6e : 0x061522);
-      waterMat.roughness = isDay ? 0.22 : 0.14;
+    if (waterShaderMat) {
+      waterShaderMat.uniforms.uDeepColor.value.setHex(isDay ? 0x0a4a6e : 0x041220);
+      waterShaderMat.uniforms.uShallowColor.value.setHex(isDay ? 0x1680a8 : 0x0a3854);
+      waterShaderMat.uniforms.uSkyColor.value.setHex(isDay ? 0x99cbe8 : 0x1f355c);
+      waterShaderMat.uniforms.uSunColor.value.setHex(isDay ? 0xfff5d6 : 0xff8c42);
     }
-    crownMat.color.setHex(isDay ? 0x265c36 : trackDef.mood === 'forest' ? 0x133820 : 0x163322);
+    crownMat.color.setHex(isDay ? 0x2a693d : trackDef.mood === 'forest' ? 0x164427 : 0x1a3d28);
+    crownMat.sheenColor.setHex(isDay ? 0x9de67c : trackDef.mood === 'ghati' ? 0xffa04a : 0x56a868);
+    for (const rm of godRayMats) {
+      rm.opacity = isDay ? 0.065 : 0.09;
+      rm.color.setHex(isDay ? 0xfff2c2 : trackDef.mood === 'ghati' ? 0xffaa55 : 0xffcfa0);
+    }
   }
 
   function update(dt) {
-    for (const tex of animatedTextures) {
-      tex.offset.y += dt * 0.035;
-      tex.offset.x += dt * 0.012;
+    if (waterShaderMat) {
+      waterShaderMat.uniforms.uTime.value += dt;
     }
   }
 

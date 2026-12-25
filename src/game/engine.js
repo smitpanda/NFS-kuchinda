@@ -2,7 +2,46 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+
+const RadialBlurShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uStrength: { value: 0.0 },
+    uCenter: { value: new THREE.Vector2(0.5, 0.52) },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float uStrength;
+    uniform vec2 uCenter;
+    varying vec2 vUv;
+    void main() {
+      if (uStrength <= 0.0005) {
+        gl_FragColor = texture2D(tDiffuse, vUv);
+        return;
+      }
+      vec2 dir = vUv - uCenter;
+      float dist = length(dir);
+      // Keep car & center focal zone razor sharp!
+      float mask = smoothstep(0.24, 0.68, dist);
+      float amt = uStrength * mask;
+      vec4 col = vec4(0.0);
+      for (int i = 0; i < 6; i++) {
+        float scale = 1.0 - amt * (float(i) / 5.0);
+        col += texture2D(tDiffuse, uCenter + dir * scale);
+      }
+      gl_FragColor = col / 6.0;
+    }
+  `,
+};
 import { TRACKS, buildTrack, getTrackById } from './track.js';
 import { buildSportsCar } from './car.js';
 import { VEHICLES, getVehicleById } from './vehicles.js';
@@ -102,7 +141,28 @@ export class GameEngine {
       0.92
     );
     this.composer.addPass(this.bloomPass);
+
+    // Lightweight speed-sensitive radial motion blur (desktop only; keeps center car sharp!)
+    this.blurPass = null;
+    if (!this.isMobile) {
+      this.blurPass = new ShaderPass(RadialBlurShader);
+      this.composer.addPass(this.blurPass);
+    }
     this.composer.addPass(new OutputPass());
+
+    // Throttled CubeCamera dynamic reflection probe around player car (desktop only)
+    this.cubeRT = null;
+    this.cubeCam = null;
+    this.cubeTimer = 0.0;
+    if (!this.isMobile) {
+      this.cubeRT = new THREE.WebGLCubeRenderTarget(128, {
+        generateMipmaps: true,
+        minFilter: THREE.LinearMipmapLinearFilter,
+        type: THREE.HalfFloatType,
+      });
+      this.cubeCam = new THREE.CubeCamera(1.5, 450, this.cubeRT);
+      this.scene.add(this.cubeCam);
+    }
 
     // ---------------- LIGHTING ----------------
     this.hemiLight = new THREE.HemisphereLight(0x49689a, 0x1a1c24, 0.9);
@@ -134,6 +194,7 @@ export class GameEngine {
     this._applyTrackMood();
 
     this.car = buildSportsCar(this.currentVehicle, this.currentPaint);
+    if (this.cubeRT) this.car.setEnvMap(this.cubeRT.texture);
     this.scene.add(this.car.root);
 
     this.physics = new CarPhysics(this.track);
@@ -422,15 +483,24 @@ export class GameEngine {
   }
 
   _spawnSmoke(pos, intensity) {
-    const p = this.smokePool[this.smokeCursor];
-    this.smokeCursor = (this.smokeCursor + 1) % this.smokePool.length;
-    p.life = 0;
-    p.maxLife = 0.55 + Math.random() * 0.4;
-    p.sprite.position.copy(pos);
-    p.sprite.scale.set(0.65, 0.65, 1);
-    p.sprite.material.opacity = 0.34 * intensity;
-    p.sprite.visible = true;
-    p.vel.set((Math.random() - 0.5) * 1.4, 1.0 + Math.random() * 0.9, (Math.random() - 0.5) * 1.4);
+    // Layered volumetric-style drift smoke: dense warm-lit core + lighter billowing outer plume
+    const layers = this.isMobile ? 1 : 2;
+    for (let l = 0; l < layers; l++) {
+      const p = this.smokePool[this.smokeCursor];
+      this.smokeCursor = (this.smokeCursor + 1) % this.smokePool.length;
+      p.life = 0;
+      p.maxLife = (l === 0 ? 0.55 : 0.82) + Math.random() * 0.35;
+      p.sprite.position.copy(pos).add(
+        new THREE.Vector3((Math.random() - 0.5) * 0.45, l * 0.14, (Math.random() - 0.5) * 0.45)
+      );
+      const startSz = l === 0 ? 0.72 : 1.05;
+      p.sprite.scale.set(startSz, startSz, 1);
+      p.sprite.material.color.setHex(l === 0 ? 0xe6d8d4 : 0xc4d0e0);
+      p.sprite.material.opacity = (l === 0 ? 0.38 : 0.22) * intensity;
+      p.sprite.material.rotation = Math.random() * Math.PI * 2;
+      p.sprite.visible = true;
+      p.vel.set((Math.random() - 0.5) * 1.9, 1.05 + Math.random() * 1.15, (Math.random() - 0.5) * 1.9);
+    }
   }
 
   _spawnSparks(pos, normal, count = 10) {
@@ -477,6 +547,7 @@ export class GameEngine {
     const quat = this.physics.orientation.clone();
     this.scene.remove(this.car.root);
     this.car = buildSportsCar(v, this.currentPaint);
+    if (this.cubeRT) this.car.setEnvMap(this.cubeRT.texture);
     this.car.root.position.copy(pos);
     this.car.root.quaternion.copy(quat);
     this.scene.add(this.car.root);
@@ -888,9 +959,10 @@ export class GameEngine {
       }
       const frac = p.life / p.maxLife;
       p.sprite.position.addScaledVector(p.vel, dt);
-      const sz = 0.65 + frac * 2.5;
+      p.sprite.material.rotation += dt * 0.8;
+      const sz = 0.72 + frac * 3.1;
       p.sprite.scale.set(sz, sz, 1);
-      p.sprite.material.opacity = (1 - frac) * 0.34;
+      p.sprite.material.opacity = (1 - frac) * 0.36;
     }
 
     for (const p of this.sparkPool) {
@@ -1048,6 +1120,31 @@ export class GameEngine {
     this._updateParticles(dt);
     this._updateCamera(dt);
 
+    // Throttled CubeCamera update around hero car so glossy flake paint reflects live track lights & bridge!
+    if (this.cubeCam) {
+      this.cubeTimer += dt;
+      if (this.cubeTimer >= (this.phase === 'garage' ? 0.45 : 0.24)) {
+        this.cubeTimer = 0;
+        this.cubeCam.position.copy(p.visualPos).add(new THREE.Vector3(0, 1.35, 0));
+        this.car.root.visible = false;
+        this.cubeCam.update(this.renderer, this.scene);
+        this.car.root.visible = true;
+      }
+    }
+
+    // Speed-sensitive radial motion blur ramp (strictly keeps hero car sharp!)
+    if (this.blurPass) {
+      const targetBlur =
+        this.phase === 'racing'
+          ? Math.max(0, (p.speedKmh - 135) / 185) * 0.036 + (p.isNosActive ? 0.032 : 0)
+          : 0;
+      this.blurPass.uniforms.uStrength.value = THREE.MathUtils.lerp(
+        this.blurPass.uniforms.uStrength.value,
+        targetBlur,
+        1 - Math.exp(-8 * dt)
+      );
+    }
+
     this.audio.update({
       rpmNorm: p.rpmNorm,
       gear: p.gear,
@@ -1074,6 +1171,7 @@ export class GameEngine {
     window.removeEventListener('keyup', this._onKeyUp);
     window.removeEventListener('pointerdown', this._onPointerUnlock);
     this.audio.dispose();
+    if (this.cubeRT) this.cubeRT.dispose();
     if (this.envRenderTarget) this.envRenderTarget.dispose();
     this.pmrem.dispose();
     this.composer.dispose();
