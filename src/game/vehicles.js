@@ -21,6 +21,7 @@ export const VEHICLES = [
       accel: 96,
       drift: 82,
       handling: 94,
+      nos: 96,
     },
     physics: {
       maxSpeedMs: 85.0,     // ~306 KM/H natural (+NOS -> ~345)
@@ -39,8 +40,8 @@ export const VEHICLES = [
       cabinHeight: 0.34,
       wheelRadius: 0.36,
       wheelWidth: 0.31,
-      wheelbaseHalf: 1.44,
-      trackHalf: 1.07,
+      wheelbaseHalf: 1.32,
+      trackHalf: 1.00,
       noseSlope: 0.14,
       hoodLen: 1.55,
       cabinZ: -0.1,
@@ -71,6 +72,7 @@ export const VEHICLES = [
       accel: 95,
       drift: 85,
       handling: 95,
+      nos: 93,
     },
     physics: {
       maxSpeedMs: 83.2,
@@ -89,8 +91,8 @@ export const VEHICLES = [
       cabinHeight: 0.35,
       wheelRadius: 0.36,
       wheelWidth: 0.30,
-      wheelbaseHalf: 1.40,
-      trackHalf: 1.04,
+      wheelbaseHalf: 1.31,
+      trackHalf: 0.99,
       noseSlope: 0.17,
       hoodLen: 1.50,
       cabinZ: -0.12,
@@ -121,6 +123,7 @@ export const VEHICLES = [
       accel: 93,
       drift: 84,
       handling: 99,
+      nos: 90,
     },
     physics: {
       maxSpeedMs: 80.5,
@@ -139,8 +142,8 @@ export const VEHICLES = [
       cabinHeight: 0.40,
       wheelRadius: 0.36,
       wheelWidth: 0.30,
-      wheelbaseHalf: 1.35,
-      trackHalf: 1.01,
+      wheelbaseHalf: 1.29,
+      trackHalf: 0.96,
       noseSlope: 0.19,
       hoodLen: 1.48,
       cabinZ: -0.15,
@@ -171,6 +174,7 @@ export const VEHICLES = [
       accel: 90,
       drift: 94,
       handling: 90,
+      nos: 89,
     },
     physics: {
       maxSpeedMs: 78.8,
@@ -221,6 +225,7 @@ export const VEHICLES = [
       accel: 95,
       drift: 86,
       handling: 93,
+      nos: 94,
     },
     physics: {
       maxSpeedMs: 81.2,
@@ -271,6 +276,7 @@ export const VEHICLES = [
       accel: 91,
       drift: 96,
       handling: 91,
+      nos: 92,
     },
     physics: {
       maxSpeedMs: 78.2,
@@ -321,6 +327,7 @@ export const VEHICLES = [
       accel: 96,
       drift: 88,
       handling: 93,
+      nos: 96,
     },
     physics: {
       // Full GT-R-level sleeper AWD speed, launch, and NOS punch!
@@ -373,6 +380,7 @@ export const VEHICLES = [
       accel: 96,
       drift: 82,
       handling: 89,
+      nos: 88,
     },
     physics: {
       maxSpeedMs: 76.8,
@@ -423,6 +431,7 @@ export const VEHICLES = [
       accel: 86,
       drift: 80,
       handling: 83,
+      nos: 86,
     },
     physics: {
       maxSpeedMs: 73.5,
@@ -473,6 +482,7 @@ export const VEHICLES = [
       accel: 85,
       drift: 88,
       handling: 92,
+      nos: 88,
     },
     physics: {
       maxSpeedMs: 70.5,
@@ -524,6 +534,7 @@ export const VEHICLES = [
       accel: 92,
       drift: 84,
       handling: 90,
+      nos: 89,
     },
     physics: {
       maxSpeedMs: 75.5,
@@ -574,6 +585,7 @@ export const VEHICLES = [
       accel: 89,
       drift: 92,
       handling: 95,
+      nos: 91,
     },
     physics: {
       maxSpeedMs: 74.2,

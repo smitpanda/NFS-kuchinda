@@ -50,31 +50,39 @@ function buildLowerBodyGeometry(v) {
   const d = v.dims;
   const hL = d.length * 0.5;
   const yBase = d.groundClearance;
-  const belt = yBase + d.bodyHeight;
-  const noseH = yBase + d.bodyHeight * (v.class === 'suv' ? 0.78 : v.class === 'supercar' ? 0.42 : 0.62);
-  const tailH = belt + (v.class === 'suv' || v.class === 'hatch' ? 0.04 : 0.06);
+  const tireTop = d.wheelRadius * 2.0;
+  // Ensure sculpted fender beltline ALWAYS clears the top of the tires smoothly (zero open-wheel poke!)
+  const belt = Math.max(yBase + d.bodyHeight, tireTop + (v.class === 'supercar' ? 0.04 : 0.08));
+  const noseH = Math.max(
+    yBase + d.bodyHeight * (v.class === 'suv' ? 0.78 : v.class === 'supercar' ? 0.52 : 0.65),
+    v.class === 'supercar' ? d.wheelRadius * 1.18 : d.wheelRadius * 1.38
+  );
+  const tailH = belt + (v.class === 'suv' || v.class === 'hatch' ? 0.04 : 0.08);
+  const frontAxle = d.wheelbaseHalf;
 
   const s = new THREE.Shape();
-  s.moveTo(-hL + 0.14, yBase + (v.class === 'supercar' ? 0.12 : 0.06));
-  s.quadraticCurveTo(-hL - 0.04, yBase + 0.24, -hL + 0.02, tailH - 0.08);
-  s.quadraticCurveTo(-hL + 0.12, tailH + 0.03, -hL + 0.35, tailH);
+  // Bottom rear diffuser edge -> full rear bumper sweep
+  s.moveTo(-hL + 0.12, yBase + (v.class === 'supercar' ? 0.10 : 0.06));
+  s.quadraticCurveTo(-hL - 0.03, yBase + 0.24, -hL + 0.02, tailH - 0.08);
+  s.quadraticCurveTo(-hL + 0.10, tailH + 0.03, -hL + 0.32, tailH);
 
-  const midX = d.cabinZ + d.hoodLen * 0.25;
+  // Sculpted shoulder beltline arching cleanly OVER both rear AND front wheel wells!
   s.bezierCurveTo(
-    -hL * 0.35, tailH + 0.02,
-    midX - 0.3, belt + 0.04,
-    hL - d.hoodLen * 0.72, belt - 0.02
+    -hL * 0.35, tailH + 0.03,
+    0.0, belt + 0.03,
+    frontAxle + 0.18, belt - 0.01
   );
+  // Sloped hood cresting neatly OVER front axle, then diving to aggressive front bumper lip
   s.bezierCurveTo(
-    hL - d.hoodLen * 0.32, belt - 0.06 - d.noseSlope * 0.35,
-    hL - 0.24, noseH + 0.16,
-    hL - 0.04, noseH
+    frontAxle + 0.42, belt - 0.08,
+    hL - 0.22, noseH + 0.14,
+    hL - 0.02, noseH
   );
-  s.quadraticCurveTo(hL + 0.06, noseH * 0.58, hL - 0.08, yBase + 0.03);
-  s.lineTo(-hL + 0.14, yBase + (v.class === 'supercar' ? 0.12 : 0.06));
+  s.quadraticCurveTo(hL + 0.06, noseH * 0.55, hL - 0.08, yBase + 0.03);
+  s.lineTo(-hL + 0.12, yBase + (v.class === 'supercar' ? 0.10 : 0.06));
 
-  const bevel = v.class === 'supercar' ? 0.11 : 0.09;
-  return extrudeSideProfile(s, d.width * 0.96, bevel, 0.06, 4);
+  const bevel = v.class === 'supercar' ? 0.08 : 0.075;
+  return extrudeSideProfile(s, d.width * 1.01, bevel, 0.045, 4);
 }
 
 /**

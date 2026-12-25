@@ -20,10 +20,11 @@ function ordinal(n) {
   return `${n}th`;
 }
 
-const WEATHER_OPTIONS = [
-  { id: 'clear', label: 'SUMMER' },
+const SEASON_OPTIONS = [
+  { id: 'clear', label: 'CLEAR' },
   { id: 'rain', label: 'MONSOON' },
-  { id: 'mist', label: 'WINTER' },
+  { id: 'mist', label: 'MIST / DUSK' },
+  { id: 'night', label: 'NIGHT HWY' },
 ];
 
 const GRAPHICS_PRESETS = ['auto', 'low', 'medium', 'high', 'ultra'];
@@ -72,6 +73,7 @@ export default function App() {
     nearMissActive: false,
     topSpeedKmh: 0,
     weather: settings.weather || 'clear',
+    seasonPreset: 'mist',
     fps: 60,
     mapRecord: { bestLapMs: null, bestRaceMs: null, topSpeedKmh: 0, bestDriftScore: 0 },
     recordResult: null,
@@ -239,6 +241,10 @@ export default function App() {
     setSettingsOpen(false);
     engineRef.current?.openGarage();
   };
+  const handleSelectSeason = (preset) => {
+    engineRef.current?.setSeasonPreset(preset);
+    setHud((p) => ({ ...p, seasonPreset: preset }));
+  };
   const handlePauseToggle = () => engineRef.current?.togglePause();
   const handleResume = () => {
     setSettingsOpen(false);
@@ -361,7 +367,15 @@ export default function App() {
 
         {gyroNote && <div className="gyro-toast">{gyroNote}</div>}
 
-        {/* GARAGE & MAP + WEATHER SELECTOR */}
+        {/* PROMINENT FLOATING TITLE ON LIVE B-ROLL START SCREEN */}
+        {hud.phase === 'garage' && (
+          <div className="hero-title-banner" aria-hidden="false">
+            <div className="hero-kicker">ODISHA STREET RACING · 10–12 KM CIRCUITS</div>
+            <h1 className="hero-main-title">NFS: <span>KUCHINDA</span></h1>
+          </div>
+        )}
+
+        {/* GARAGE & MAP + SEASON SELECTOR */}
         {hud.phase === 'garage' && (
           <div className="garage-overlay">
             <div className="garage-mid">
@@ -399,7 +413,8 @@ export default function App() {
                   {[
                     ['TOP SPEED', currentVehicle.stats.topSpeed, '#00e5ff'],
                     ['ACCEL', currentVehicle.stats.accel, '#4ade80'],
-                    ['DRIFT / GRIP', driftHandleStat, '#ff8c1a'],
+                    ['HANDLING', driftHandleStat, '#ff8c1a'],
+                    ['NOS', currentVehicle.stats.nos || 90, '#38bdf8'],
                   ].map(([label, val, col]) => (
                     <div className="stat-row" key={label}>
                       <span className="stat-lbl">{label}</span>
@@ -411,15 +426,15 @@ export default function App() {
                   ))}
                 </div>
 
-                {/* Season / Weather Selector */}
-                <div className="weather-label">SEASON / WEATHER</div>
-                <div className="weather-row" role="radiogroup" aria-label="Season and weather condition">
-                  {WEATHER_OPTIONS.map((w) => (
+                {/* Season / Weather & Time Selector */}
+                <div className="weather-label">SEASON / WEATHER & TIME</div>
+                <div className="weather-row season-4" role="radiogroup" aria-label="Season and weather condition">
+                  {SEASON_OPTIONS.map((w) => (
                     <button
                       key={w.id}
                       type="button"
-                      className={`weather-chip ${hud.weather === w.id ? 'active' : ''}`}
-                      onClick={() => applySetting({ weather: w.id })}
+                      className={`weather-chip ${hud.seasonPreset === w.id ? 'active' : ''}`}
+                      onClick={() => handleSelectSeason(w.id)}
                     >
                       {w.label}
                     </button>
@@ -448,17 +463,16 @@ export default function App() {
                           <span className="map-chip-name">{tr.shortName}</span>
                           <span className="map-chip-len">{tr.lengthLabel}</span>
                         </div>
-                        <span className="map-chip-sub">{tr.subtitle}</span>
+                        <span className="map-chip-sub">{tr.envTag} · {tr.subtitle}</span>
                       </button>
                     );
                   })}
                 </div>
-                {(hud.mapRecord?.bestLapMs != null || hud.mapRecord?.topSpeedKmh > 0) && (
-                  <div className="record-bar">
-                    <span>BEST LAP: <strong>{formatTime(hud.mapRecord.bestLapMs)}</strong></span>
-                    <span>TOP: <strong>{hud.mapRecord.topSpeedKmh} KM/H</strong></span>
-                  </div>
-                )}
+                <div className="record-bar">
+                  <span>LAP: <strong>{formatTime(hud.mapRecord?.bestLapMs)}</strong></span>
+                  <span>RACE: <strong>{formatTime(hud.mapRecord?.bestRaceMs)}</strong></span>
+                  <span>TOP: <strong>{hud.mapRecord?.topSpeedKmh || 0}</strong></span>
+                </div>
               </div>
             </div>
 

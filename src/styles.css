@@ -623,17 +623,18 @@ body,
 
 .stat-row {
   display: grid;
-  grid-template-columns: 46px 1fr 28px;
+  grid-template-columns: 76px 1fr 28px;
   align-items: center;
   gap: 8px;
 }
 
 .stat-lbl {
   font-family: var(--font-display);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   color: var(--text-dim);
+  white-space: nowrap;
 }
 
 .stat-track {
@@ -1102,6 +1103,58 @@ body,
   border-color: #4ade80;
   color: #4ade80;
   background: rgba(20, 83, 45, 0.45);
+}
+
+.hero-title-banner {
+  position: absolute;
+  top: clamp(56px, 8vh, 88px);
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.hero-kicker {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  color: rgba(226, 232, 240, 0.85);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
+  margin-bottom: 4px;
+}
+
+.hero-main-title {
+  font-family: var(--font-display);
+  font-size: clamp(28px, 4.8vw, 56px);
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+  text-shadow: 0 6px 26px rgba(0, 0, 0, 0.75), 0 0 28px rgba(0, 229, 255, 0.45);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.hero-main-title span {
+  color: #00e5ff;
+}
+
+.weather-row.season-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+@media (max-width: 720px) {
+  .hero-title-banner {
+    top: 46px;
+  }
+  .hero-main-title {
+    font-size: 28px;
+  }
+  .hero-kicker {
+    font-size: 8px;
+  }
 }
 
 .weather-label {

@@ -86,8 +86,18 @@ export class GameEngine {
     this.fpsFrames = 0;
     this.fpsValue = 60;
 
-    // Haptics state
+    // Haptics & B-Roll cruising state
     this.lastNosState = false;
+    this.brollT = 0;
+    this.seasonPreset = this.settings.weather === 'rain' ? 'rain' : this.settings.weather === 'mist' ? 'mist' : 'clear';
+
+    // Pre-allocated scratch objects (zero per-frame GC allocations!)
+    this._vFwd = new THREE.Vector3();
+    this._vRight = new THREE.Vector3();
+    this._vPos = new THREE.Vector3();
+    this._vLook = new THREE.Vector3();
+    this._vUp = new THREE.Vector3(0, 1, 0);
+    this._mBasis = new THREE.Matrix4();
 
     this.garageAngle = 0.62;
     this.currentVehicle = VEHICLES[0];
@@ -140,7 +150,7 @@ export class GameEngine {
 
     // ---------------- CAMERA ----------------
     const aspect = container.clientWidth / Math.max(1, container.clientHeight);
-    this.camera = new THREE.PerspectiveCamera(60, aspect, 0.25, 2600);
+    this.camera = new THREE.PerspectiveCamera(60, aspect, 0.25, 4200);
     this.camPos = new THREE.Vector3(0, 6, 20);
     this.camLook = new THREE.Vector3(0, 1, 0);
     this.camRoll = 0;
@@ -180,7 +190,7 @@ export class GameEngine {
         minFilter: THREE.LinearMipmapLinearFilter,
         type: THREE.HalfFloatType,
       });
-      this.cubeCam = new THREE.CubeCamera(1.5, 2400, this.cubeRT);
+      this.cubeCam = new THREE.CubeCamera(1.5, 3600, this.cubeRT);
       this.scene.add(this.cubeCam);
     }
 
@@ -496,7 +506,7 @@ export class GameEngine {
         }
       `,
     });
-    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(1800, 36, 22), mat);
+    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(2800, 36, 22), mat);
     this.skyDome.frustumCulled = false;
     this.skyDome.renderOrder = -10;
     this.scene.add(this.skyDome);
@@ -567,6 +577,35 @@ export class GameEngine {
         // Safe fallback on unsupported browsers
       }
     }
+  }
+
+  setSeasonPreset(preset) {
+    this.seasonPreset = preset;
+    if (preset === 'clear') {
+      this.timeOfDay = 'day';
+      this.setWeather('clear');
+    } else if (preset === 'rain') {
+      this.timeOfDay = 'dusk';
+      this.setWeather('rain');
+    } else if (preset === 'mist') {
+      this.timeOfDay = 'dusk';
+      this.setWeather('mist');
+    } else if (preset === 'night') {
+      this.timeOfDay = 'night';
+      this.setWeather('clear');
+    }
+    const isDay = this.timeOfDay === 'day';
+    const isNight = this.timeOfDay === 'night';
+    this._rebuildEnvMap(isDay ? 'day' : 'dusk');
+    this.hemiLight.color.setHex(isDay ? 0xeef6ff : isNight ? 0x2c4170 : 0x5d7aa8);
+    this.hemiLight.groundColor.setHex(isDay ? 0x454a42 : 0x1a1e28);
+    this.hemiLight.intensity = isDay ? 1.35 : isNight ? 0.65 : 1.0;
+    this.dirLight.color.setHex(isDay ? 0xfff5e0 : isNight ? 0x99bcff : 0xc0d2f0);
+    this.dirLight.intensity = isDay ? 2.5 : isNight ? 1.0 : 1.6;
+    this.rimLight.intensity = isDay ? 0.25 : isNight ? 0.32 : 0.55;
+    this.renderer.toneMappingExposure = isDay ? 1.02 : isNight ? 1.05 : 1.08;
+    this.bloomPass.strength = isDay ? 0.14 : isNight ? 0.36 : 0.30;
+    this._emitHud(false);
   }
 
   setWeather(weather) {
@@ -1129,17 +1168,42 @@ export class GameEngine {
   _updateCamera(dt) {
     const p = this.physics;
 
-    if (this.phase === 'garage' || this.phase === 'finished') {
+    if (this.phase === 'garage') {
+      // Cinematic Live B-Roll camera sweeping smoothly around the cruising hero car!
+      this.garageAngle += dt * 0.18;
+      const d = this.currentVehicle.dims;
+      const radius = Math.max(7.6, d.length * 1.62) + Math.sin(this.garageAngle * 0.65) * 1.1;
+      const orbitHeading = p.heading + Math.PI * 0.72 + Math.sin(this.garageAngle * 0.9) * 0.75;
+      this._vLook.copy(p.visualPos);
+      this._vLook.y += d.groundClearance + d.bodyHeight * 0.72;
+      this._vPos.set(
+        p.visualPos.x + Math.sin(orbitHeading) * radius,
+        p.visualPos.y + 1.85 + d.cabinHeight * 0.45 + Math.cos(this.garageAngle * 0.5) * 0.35,
+        p.visualPos.z + Math.cos(orbitHeading) * radius
+      );
+      this.camPos.lerp(this._vPos, 1 - Math.exp(-4.5 * dt));
+      this.camLook.lerp(this._vLook, 1 - Math.exp(-6.5 * dt));
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, 48, 1 - Math.exp(-4 * dt));
+      this.camera.updateProjectionMatrix();
+      this.camera.position.copy(this.camPos);
+      this.camera.lookAt(this.camLook);
+      return;
+    }
+
+    if (this.phase === 'finished') {
       this.garageAngle += dt * 0.22;
       const d = this.currentVehicle.dims;
       const radius = Math.max(7.2, d.length * 1.54);
       const orbitHeading = p.heading + this.garageAngle + Math.PI * 0.16;
-      const camTarget = p.visualPos.clone().add(new THREE.Vector3(0, d.groundClearance + d.bodyHeight * 0.65, 0));
-      const desired = p.visualPos
-        .clone()
-        .add(new THREE.Vector3(Math.sin(orbitHeading) * radius, 2.05 + d.cabinHeight * 0.5, Math.cos(orbitHeading) * radius));
-      this.camPos.lerp(desired, 1 - Math.exp(-5.0 * dt));
-      this.camLook.lerp(camTarget, 1 - Math.exp(-6.0 * dt));
+      this._vLook.copy(p.visualPos);
+      this._vLook.y += d.groundClearance + d.bodyHeight * 0.65;
+      this._vPos.set(
+        p.visualPos.x + Math.sin(orbitHeading) * radius,
+        p.visualPos.y + 2.05 + d.cabinHeight * 0.5,
+        p.visualPos.z + Math.cos(orbitHeading) * radius
+      );
+      this.camPos.lerp(this._vPos, 1 - Math.exp(-5.0 * dt));
+      this.camLook.lerp(this._vLook, 1 - Math.exp(-6.0 * dt));
       this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, 46, 1 - Math.exp(-5 * dt));
       this.camera.updateProjectionMatrix();
       this.camera.position.copy(this.camPos);
@@ -1148,8 +1212,10 @@ export class GameEngine {
     }
 
     const mode = CAMERA_MODES[this.cameraModeIndex];
-    const fwd = new THREE.Vector3(Math.sin(p.heading), 0, Math.cos(p.heading));
-    const right = new THREE.Vector3(Math.cos(p.heading), 0, -Math.sin(p.heading));
+    this._vFwd.set(Math.sin(p.heading), 0, Math.cos(p.heading));
+    this._vRight.set(Math.cos(p.heading), 0, -Math.sin(p.heading));
+    const fwd = this._vFwd;
+    const right = this._vRight;
     const speedFrac = THREE.MathUtils.clamp(p.speedKmh / 270, 0, 1);
 
     const baseFov = mode === 'HOOD' ? 66 : mode === 'FAR' ? 60 : 58;
@@ -1271,6 +1337,7 @@ export class GameEngine {
       nearMissActive: this.nearMissTimer > 0,
       topSpeedKmh: Math.round(p.topSpeedKmh),
       weather: this.weather,
+      seasonPreset: this.seasonPreset,
       fps: Math.round(this.fpsValue),
       mapRecord: getMapRecord(this.currentTrackId),
       recordResult: this.recordResult,
@@ -1291,7 +1358,7 @@ export class GameEngine {
 
     const rawDt = (now - this.lastTime) / 1000;
     this.lastTime = now;
-    const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
+    const dt = Math.min(Math.max(rawDt, 0.001), 0.033);
 
     // Smooth FPS counter
     this.fpsAccum += rawDt;
@@ -1336,10 +1403,23 @@ export class GameEngine {
       }
     }
 
-    // Step player physics
+    // Step player physics (or cruise smoothly along the spline during Live B-Roll Title Screen!)
     const frozen = this.phase === 'garage' || this.phase === 'countdown' || this.phase === 'finished';
-    this.physics.step(dt, { ...this.input, frozen });
     const p = this.physics;
+    if (this.phase === 'garage') {
+      const cruiseMs = 26.5; // ~95 KM/H silky cinematic B-roll cruise!
+      this.brollT = (this.brollT + (cruiseMs * dt) / this.track.totalLength) % 1;
+      const sample = this.track.sampleAtT(this.brollT);
+      p.visualPos.copy(sample.pos).addScaledVector(sample.right, -2.1);
+      p.heading = Math.atan2(sample.tan.x, sample.tan.z);
+      p.forwardSpeed = cruiseMs;
+      p.steerAngle = THREE.MathUtils.clamp(-sample.curvature * 32, -0.32, 0.32);
+      this._vRight.crossVectors(sample.up, sample.tan).normalize();
+      this._mBasis.makeBasis(this._vRight, sample.up, sample.tan);
+      p.orientation.setFromRotationMatrix(this._mBasis);
+    } else {
+      p.step(dt, { ...this.input, frozen });
+    }
 
     // NOS ignition haptic pulse
     if (p.isNosActive && !this.lastNosState && !frozen) {
@@ -1490,15 +1570,15 @@ export class GameEngine {
     }
 
     this.audio.update({
-      rpmNorm: p.rpmNorm,
+      rpmNorm: this.phase === 'garage' ? 0.16 : p.rpmNorm,
       gear: p.gear,
-      throttle: this.input.throttle ? 1 : 0,
+      throttle: this.phase === 'garage' ? 0 : this.input.throttle ? 1 : 0,
       driftAmount: this.phase === 'racing' ? p.driftAmount : 0,
       isNos: p.isNosActive && !frozen,
-      speedKmh: p.speedKmh,
+      speedKmh: this.phase === 'garage' ? 0 : p.speedKmh,
       onCurb: this.phase === 'racing' && p.onCurb,
       dt,
-      paused: false,
+      paused: this.phase === 'garage',
     });
 
     this.composer.render();
